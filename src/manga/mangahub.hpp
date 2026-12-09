@@ -1,6 +1,6 @@
 // mangahub.hpp — the MangaHub source. Everything but the images is one
-// GraphQL endpoint (api.mghcdn.com) behind a Cloudflare edge that refuses a
-// plain TLS handshake, so every API call goes out through the
+// GraphQL endpoint (mangahub.io/graphql) behind a Cloudflare edge that refuses
+// a plain TLS handshake, so every API call goes out through the
 // libcurl-impersonate seam (http::Request::fingerprint = Chrome). Pages and
 // covers are plain GETs on mghcdn and ride mapp's plain clients.
 //
@@ -37,7 +37,7 @@
 
 namespace shigoku::manga {
 
-inline constexpr const char* kMhApi = "https://api.mghcdn.com/graphql";
+inline constexpr const char* kMhApi = "https://mangahub.io/graphql";
 inline constexpr const char* kMhReferer = "https://mangahub.io/";
 inline constexpr const char* kMhImageHost = "https://imgx.mghcdn.com";
 inline constexpr const char* kMhThumbHost = "https://thumb.mghcdn.com";
