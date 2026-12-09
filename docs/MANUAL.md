@@ -408,12 +408,13 @@ List it in `disabled_providers` in `config.json` to leave it out entirely —
 it is not searched, not asked for streams and not offered in Settings:
 
 ```
-"disabled_providers": ["animehub"]
+"disabled_providers": ["anilibria"]
 ```
 
-Three sources are left out without being listed, because their sites are
-down: `senshi` (the site does not answer), `anibd` (its host was shut down)
-and `anidbapp` (the site was replaced by a different one). A release puts
+Four sources are left out without being listed, because their sites are
+down: `senshi` (the site does not answer), `animehub` (its address no
+longer leads anywhere), `anibd` (its host was shut down) and `anidbapp`
+(the site was replaced by a different one). A release puts
 one back once its site is. To try one before that, name it in
 `enabled_providers`:
 
@@ -422,8 +423,8 @@ one back once its site is. To try one before that, name it in
 ```
 
 A name in both lists stays off. The short names are the ones `-p` takes
-(`megaplay`, `hianime`, `miruro`, `reanime`, `animehub`, `anilibria`, and
-the three above). Both lists are read at start-up; `shigoku --paths` shows
+(`megaplay`, `hianime`, `miruro`, `reanime`, `anilibria`, and the four
+above). Both lists are read at start-up; `shigoku --paths` shows
 what is off. Unknown names are ignored, and a `disabled_providers` that
 names every source is ignored as a whole.
 
@@ -634,7 +635,7 @@ want (each has a long form too: `--quality`, `--show`, `--episode`,
   on every source (below) ends the run there, exit 1, like a single episode
   would.
 - `-p <source>` — ask this source first (its short name: `hianime`,
-  `miruro`, `animehub`, `anilibria`; `shigoku --paths` lists the ones
+  `miruro`, `anilibria`; `shigoku --paths` lists the ones
   a search can walk, in order), for this run instead of
   `preferred_provider`.
   A name shigoku does not know is said and the run walks as if unset.

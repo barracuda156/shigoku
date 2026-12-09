@@ -1387,7 +1387,7 @@ TEST_CASE("providers_off_leaves_out_the_down_sources_unless_enabled") {
   CHECK(providers_off(down, {}, {"x", "live", "live"}) == Names{"x", "y", "z", "live"});
   CHECK(providers_off(down, {"nope"}, {}) == Names{"x", "y", "z"});
   CHECK(providers_off(down, {"x", "y", "z"}, {}).empty());
-  CHECK(providers_off(down_providers(), {}, {}) == Names{"senshi", "anibd", "anidbapp"});
+  CHECK(providers_off(down_providers(), {}, {}) == Names{"senshi", "animehub", "anibd", "anidbapp"});
 }
 
 TEST_CASE("registry_searchable_walks_localized_title_sources_last") {

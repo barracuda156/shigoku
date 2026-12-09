@@ -102,9 +102,9 @@ constexpr int kMaxPickAttempts = 1000;
 // subs and the dub as an audio track), senshi (English-catalogued, keyed by
 // MAL id, its stream hop needs Node), AnimeHub (English-catalogued,
 // hard-subbed, at most 720p, on a CDN none of the others share), then
-// AniLibria (a Russian-dub catalogue), anibd and anidb.app. senshi, anibd
-// and anidb.app are down upstream and are left out unless enabled_providers
-// names them.
+// AniLibria (a Russian-dub catalogue), anibd and anidb.app. senshi,
+// AnimeHub, anibd and anidb.app are down upstream and are left out unless
+// enabled_providers names them.
 std::optional<ProviderRegistry> build_registry(const Config& config) {
   auto megaplay_provider = megaplay::MegaPlay::create();
   auto anibd_provider = anibd::AniBd::create();
