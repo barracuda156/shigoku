@@ -17,6 +17,7 @@
 #include "../paths.hpp"
 #include "../tui/covers.hpp"
 #include "dynasty.hpp"
+#include "hentainexus.hpp"
 #include "mangadex.hpp"
 #include "mangahub.hpp"
 #include "mapp.hpp"
@@ -55,8 +56,9 @@ int main(int argc, char** argv) {
   auto weebcentral = shigoku::manga::WeebCentral::create();
   auto dynasty = shigoku::manga::Dynasty::create();
   auto nhentai = shigoku::manga::Nhentai::create();
+  auto hentainexus = shigoku::manga::HentaiNexus::create();
   if (!mangadex.has_value() || !weebcentral.has_value() || !dynasty.has_value() ||
-      !nhentai.has_value()) {
+      !nhentai.has_value() || !hentainexus.has_value()) {
     std::fprintf(stderr, "shigoku-manga: http client init failed\n");
     return 1;
   }
@@ -122,7 +124,7 @@ int main(int argc, char** argv) {
   // list rides into deps so `s` can cycle it.
   const std::vector<const shigoku::manga::MangaSource*> sources = {
       &mangadex.value(), &weebcentral.value(), &dynasty.value(),
-      &mangahub.value(), &nhentai.value()};
+      &mangahub.value(), &nhentai.value(), &hentainexus.value()};
   deps.source = shigoku::manga::pick_source(sources, deps.config.source,
                                             deps.config.nsfw_sources);
   if (deps.source == nullptr) {

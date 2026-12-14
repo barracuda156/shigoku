@@ -742,6 +742,19 @@ if(SHIGOKU_HAVE_CURL)
 endif()
 
 # ---------------------------------------------------------------------------
+# shigoku_hentainexus: the HentaiNexus source — three string-scan HTML
+# parsers, the reader page list's decipher (base64 via shigoku_crypto), and
+# a small blocking transport. nsfw() true, like nhentai.
+# ---------------------------------------------------------------------------
+if(SHIGOKU_HAVE_CURL)
+  add_library(shigoku_hentainexus STATIC src/manga/hentainexus.cpp)
+  target_include_directories(shigoku_hentainexus PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(shigoku_hentainexus
+    PUBLIC shigoku_manga_util shigoku_http shigoku_flags shigoku_thirdparty
+    PRIVATE shigoku_crypto)
+endif()
+
+# ---------------------------------------------------------------------------
 # shigoku_mangahub: the MangaHub source — GraphQL over the impersonate seam
 # (the API edge refuses a plain TLS handshake), plain image/cover GETs.
 # ---------------------------------------------------------------------------
@@ -1041,8 +1054,8 @@ if(SHIGOKU_HAVE_CURL AND SHIGOKU_HAVE_SQLITE3)
   target_compile_definitions(shigoku_manga_bin PRIVATE SHIGOKU_VERSION="${PROJECT_VERSION}")
   target_link_libraries(shigoku_manga_bin PRIVATE
     shigoku_manga_app shigoku_tui shigoku_paths shigoku_http shigoku_mangadex
-    shigoku_weebcentral shigoku_dynasty shigoku_nhentai shigoku_mangahub
-    shigoku_manga_flow shigoku_mstore shigoku_manga_sync shigoku_auth
+    shigoku_weebcentral shigoku_dynasty shigoku_nhentai shigoku_hentainexus
+    shigoku_mangahub shigoku_manga_flow shigoku_mstore shigoku_manga_sync shigoku_auth
     shigoku_login shigoku_loopback shigoku_flags shigoku_thirdparty
     shigoku::curl shigoku::sqlite3 Threads::Threads shigoku_atomic)
 
@@ -1878,6 +1891,19 @@ if(SHIGOKU_HAVE_CURL)
   add_test(NAME manga_nhentai_tests COMMAND manga_nhentai_tests)
 endif()
 
+# manga_hentainexus_tests: the vets and URL builders, the decipher against
+# fixed vectors, the HTML parsers over tests/fixtures/hentainexus/, the nsfw
+# gate, and the transport over a loopback server. Fully offline.
+if(SHIGOKU_HAVE_CURL)
+  add_executable(manga_hentainexus_tests tests/manga_hentainexus_tests.cpp)
+  target_compile_definitions(manga_hentainexus_tests PRIVATE
+    SHIGOKU_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+  target_link_libraries(manga_hentainexus_tests PRIVATE
+    shigoku_hentainexus shigoku_crypto shigoku_http shigoku_flags shigoku_thirdparty
+    shigoku::curl Threads::Threads shigoku_atomic)
+  add_test(NAME manga_hentainexus_tests COMMAND manga_hentainexus_tests)
+endif()
+
 # manga_mangahub_tests: the vets, request bodies, and the three parsers over
 # tests/fixtures/mangahub/. Fully offline.
 if(SHIGOKU_HAVE_CURL)
@@ -1920,6 +1946,15 @@ if(SHIGOKU_HAVE_CURL)
   add_executable(manga_nhentai_live_smoke tests/manga_nhentai_live_smoke.cpp)
   target_link_libraries(manga_nhentai_live_smoke PRIVATE
     shigoku_nhentai shigoku_http shigoku_flags shigoku_thirdparty
+    shigoku::curl Threads::Threads shigoku_atomic)
+endif()
+
+# manga_hentainexus_live_smoke: the real site end to end incl. a page and
+# a cover fetch, gated on SHIGOKU_LIVE=1 at runtime (not ctest).
+if(SHIGOKU_HAVE_CURL)
+  add_executable(manga_hentainexus_live_smoke tests/manga_hentainexus_live_smoke.cpp)
+  target_link_libraries(manga_hentainexus_live_smoke PRIVATE
+    shigoku_hentainexus shigoku_http shigoku_flags shigoku_thirdparty
     shigoku::curl Threads::Threads shigoku_atomic)
 endif()
 
