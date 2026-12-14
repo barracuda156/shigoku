@@ -3,13 +3,13 @@
 shigoku is a terminal application for finding, tracking, and watching anime
 without leaving the terminal. It searches AniList's catalogue, renders cover
 art directly in supporting terminals, resolves and plays episodes through
-`mpv` (with resume and optional auto-skip of openings/endings), and keeps a
-local watchlist that can optionally sync to your AniList and MyAnimeList
+`mpv` (with resume and optional auto-skip of openings/endings), and keeps
+a local watchlist that can optionally sync to your AniList and MyAnimeList
 accounts. It's built to run comfortably on old hardware too, PowerPC Macs
 included. The screen is deliberately kept sparse — a handful of focused
 views rather than one crowded dashboard — so this manual exists to make sure
-nothing useful stays hidden behind a key you never happened to try. A
-companion app, `shigoku-manga`, does the same for manga (see
+nothing useful stays hidden behind a key you never happened to try.
+A companion app, `shigoku-manga`, does the same for manga (see
 [shigoku-manga](#shigoku-manga-the-manga-reader)).
 
 ## Quick start
@@ -48,8 +48,8 @@ works exactly the same otherwise.
   show or card, in any view, to jump to its full page. Press it again
   inside that page to go back to wherever you came from. `Esc` does the
   same "go back" job from inside the page or a preview pane.
-- **Mouse** — click selects whatever is under the pointer (a list row, a
-  Discover card, a Settings row, a Transfers row, an episode cell,
+- **Mouse** — click selects whatever is under the pointer (a list row,
+  a Discover card, a Settings row, a Transfers row, an episode cell,
   a character or recommendation on a show's page, a top-bar tab); a second
   click on the same spot shortly after is the same as pressing `Enter`; the
   scroll wheel is the same as the up/down arrow, wherever the pointer sits.
@@ -114,9 +114,9 @@ tracker reports (progress marked on the MyAnimeList site, a score changed)
 switches to plain title order and back; the first group header says
 `by title` while that is on, and the choice is kept between runs.
 
-A Watching show with episodes out that you haven't watched yet carries an
-amber `+2 aired` tag, and its progress bar shades those episodes (`▓`) a
-step darker than the ones you've seen (`█`), so the bar reads watched /
+A Watching show with episodes out that you haven't watched yet carries
+an amber `+2 aired` tag, and its progress bar shades those episodes (`▓`)
+a step darker than the ones you've seen (`█`), so the bar reads watched /
 aired / still to come. Both go by the airing times the Calendar keeps, so
 they cover the shows you're Watching or Planning, and they clear by
 themselves as you catch up — unlike `NEW`, which clears when you open the
@@ -165,8 +165,8 @@ back, until `~` on another show replaces it.
 
 ### Filter overlay (`f`)
 
-Narrows the active feed by genre, year, status, and minimum score. On a
-MyAnimeList-served feed the narrowing happens on this side of the wire, so
+Narrows the active feed by genre, year, status, and minimum score. On
+a MyAnimeList-served feed the narrowing happens on this side of the wire, so
 a page can come back short; the grid keeps fetching until something
 matches or five pages have come back empty.
 
@@ -731,9 +731,11 @@ full before it opens, so anything you have read stays readable offline.
 | Dynasty Reader | |
 | MangaHub | Needs libcurl-impersonate installed (loaded only when used). Titles the site marks adult stay hidden unless `nsfw_sources` is on |
 | nhentai | Hidden entirely unless `nsfw_sources` is on. A gallery number (`177013`, `#177013`) or a gallery link typed into search finds that one gallery; a number that is no gallery is searched as a word |
+| HentaiNexus | Hidden entirely unless `nsfw_sources` is on. English only. Gallery numbers and links work in search as on nhentai |
 
 MangaDex has all four rankings (`1`–`4` below); WeebCentral and MangaHub
-have the first three; Dynasty Reader and nhentai have none.
+have the first three; HentaiNexus has New (`3`); Dynasty Reader and
+nhentai have none.
 
 | Key | Action |
 |---|---|
@@ -757,8 +759,8 @@ have the first three; Dynasty Reader and nhentai have none.
 Clicks and the wheel work as in `shigoku`. Reading a chapter to its last
 page marks it read; closing the viewer earlier remembers the page, and the
 chapter opens there next time. Once AniList is connected (the same account
-as `shigoku`'s, signed in separately with `A`), finishing a chapter of a
-MangaDex title also moves your AniList progress up to it. It never moves
+as `shigoku`'s, signed in separately with `A`), finishing a chapter of
+a MangaDex title also moves your AniList progress up to it. It never moves
 the entry backwards and leaves your score alone.
 
 There is no Settings view yet: the app writes
@@ -767,17 +769,17 @@ and you edit it there.
 
 | Key | Default | What it does |
 |---|---|---|
-| `source` | `md` | The source to start in: `md`, `wc`, `dy`, `mh`, or `nh` |
+| `source` | `md` | The source to start in: `md`, `wc`, `dy`, `mh`, `nh` or `hn` |
 | `chapter_lang` | `en` | MangaDex chapter language |
 | `data_saver` | `false` | MangaDex's compressed pages, for slow links |
 | `viewer` | `builtin` | `builtin` (shigoku-view), `preview` (macOS Preview), or `custom` |
 | `viewer_path` | `""` | The program `custom` runs, handed the chapter's folder |
 | `rtl` | `false` | Turn pages right to left |
-| `nsfw_sources` | `false` | Show nhentai, and MangaHub's adult titles |
+| `nsfw_sources` | `false` | Show nhentai and HentaiNexus, and MangaHub's adult titles |
 | `anilist_sync` | `true` | Send read progress to AniList when connected |
 
-Only the built-in viewer reports where you stopped. With `preview` or a
-custom viewer, chapters open but are not marked read and do not resume.
+Only the built-in viewer reports where you stopped. With `preview` or
+a custom viewer, chapters open but are not marked read and do not resume.
 Chapters are stored as numbered images under
 `~/.local/share/shigoku-manga/library/<title>/<chapter>/`, so the library is
 browsable from a file manager too.
