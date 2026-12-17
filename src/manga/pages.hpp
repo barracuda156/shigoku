@@ -90,7 +90,7 @@ namespace shigoku::manga {
 // The chapter's page files (final names only — never .part, never the
 // marker), absolute paths, sorted ascending. The zero-padded names make
 // lexicographic == page order. Recognized extensions are the viewer's
-// (jpg/jpeg/png/webp).
+// (jpg/jpeg/png/webp/avif).
 [[nodiscard]] std::vector<std::string> list_pages(const std::string& dir);
 
 // Per-page tick, fired after each page lands (or is found already on disk).

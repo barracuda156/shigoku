@@ -155,14 +155,15 @@ TEST_CASE("build_page_list_filters_and_natural_sorts_a_directory") {
   fs::remove_all(dir);
   fs::create_directories(dir);
   for (const char* name : {"010.jpg", "002.jpg", "1.png", "notes.txt",
-                           "cover.jpeg", "thumb.webp"}) {
+                           "cover.jpeg", "thumb.webp", "p.avif"}) {
     std::ofstream(dir / name) << "x";  // content irrelevant (no decode here).
   }
 
   const auto pages = build_page_list({dir.string()});
-  // .txt excluded; .webp included; the rest natural-sorted by name.
+  // .txt excluded; .webp and .avif included; the rest natural-sorted by name.
   CHECK(basenames(pages) == std::vector<std::string>{"1.png", "002.jpg", "010.jpg",
-                                                      "cover.jpeg", "thumb.webp"});
+                                                      "cover.jpeg", "p.avif",
+                                                      "thumb.webp"});
 
   fs::remove_all(dir);
 }
@@ -249,7 +250,7 @@ TEST_CASE("classify_paths_refuses_to_mix_a_book_with_anything_else") {
 
 TEST_CASE("is_image_ext_matches_the_decoders_the_viewer_has") {
   for (const char* name : {"001.jpg", "001.JPEG", "cover.png", "p.webp",
-                           "ch1/002.PNG"}) {
+                           "p.AVIF", "ch1/002.PNG"}) {
     CAPTURE(name);
     CHECK(is_image_ext(name));
   }

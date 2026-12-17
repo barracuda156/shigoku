@@ -153,7 +153,7 @@ struct SourcePlan {
     const std::vector<std::string>& paths);
 
 // True for the page-image extensions the viewer decodes (.jpg/.jpeg/.png/
-// .webp), case-insensitively. Lexical, so `name` may equally be a filesystem
+// .webp/.avif), case-insensitively. Lexical, so `name` may equally be a filesystem
 // path or a bare archive entry name.
 [[nodiscard]] bool is_image_ext(const std::string& name);
 
@@ -166,7 +166,7 @@ struct SourcePlan {
 [[nodiscard]] bool natural_less(const std::string& a, const std::string& b);
 
 // Resolve positionals to the sorted page-file list. One directory -> its
-// .jpg/.jpeg/.png/.webp entries; N paths -> those that are image files.
+// .jpg/.jpeg/.png/.webp/.avif entries; N paths -> those that are image files.
 // Sorted by natural_less on the full path. Missing paths / non-images are
 // skipped (never an error here — main decides what an empty list means).
 [[nodiscard]] std::vector<std::string> build_page_list(

@@ -50,6 +50,7 @@
 #include "docsrc.hpp"
 #include "pager.hpp"
 #include "sdl_compat.hpp"
+#include "../avif_decode.hpp"
 #include "../webp_decode.hpp"
 #ifdef HAVE_MUPDF
 #include "mupdf_source.hpp"
@@ -106,6 +107,12 @@ std::shared_ptr<Decoded> decode_page(const std::string& path) {
     shigoku::free_webp_pixels(px);
 #endif
     return d;  // ok = false when libwebp is unavailable (WITH_WEBP).
+  }
+  if (shigoku::looks_like_avif(bytes.data(), bytes.size())) {
+#ifdef HAVE_AVIF
+    d->ok = shigoku::decode_avif(bytes.data(), bytes.size(), 0, d->rgba, &d->w, &d->h);
+#endif
+    return d;
   }
 
   int w = 0, h = 0, comp = 0;
@@ -308,7 +315,7 @@ int main(int argc, char** argv) {
   } else {
     pages = build_page_list(opt.paths);
     if (pages.empty()) {
-      std::fputs("shigoku-view: no .jpg/.jpeg/.png/.webp pages in the given path(s)\n",
+      std::fputs("shigoku-view: no .jpg/.jpeg/.png/.webp/.avif pages in the given path(s)\n",
                  stderr);
       return 3;
     }

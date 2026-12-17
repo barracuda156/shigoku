@@ -29,6 +29,7 @@
 #include "../debug_log.hpp"
 #include "../http.hpp"
 #include "../provider.hpp"
+#include "../avif_decode.hpp"
 #include "../webp_decode.hpp"
 
 namespace shigoku::tui {
@@ -72,6 +73,24 @@ Result<CoverPixels, CoverFetchError> decode_cover(
     return img;
 #else
     debug_log("cover decode: webp body but libwebp is unavailable (WITH_WEBP)");
+    return err(CoverFetchError::Decode);
+#endif
+  }
+  if (shigoku::looks_like_avif(body.data(), body.size())) {
+#ifdef HAVE_AVIF
+    CoverPixels img;
+    int aw = 0, ah = 0;
+    if (!shigoku::decode_avif(body.data(), body.size(), kMaxCoverDimension, img.rgba,
+                              &aw, &ah)) {
+      debug_log("cover decode: avif decode failed bytes=" +
+                std::to_string(body.size()));
+      return err(CoverFetchError::Decode);
+    }
+    img.w = static_cast<std::uint32_t>(aw);
+    img.h = static_cast<std::uint32_t>(ah);
+    return img;
+#else
+    debug_log("cover decode: avif body but libavif is unavailable (WITH_AVIF)");
     return err(CoverFetchError::Decode);
 #endif
   }

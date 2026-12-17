@@ -267,7 +267,9 @@ std::vector<std::string> list_pages(const std::string& dir) {
     // whose pages are all filtered out here reads as "no pages on disk" no
     // matter how well the fetch went. Everything else (.part, the .complete
     // marker, .report) stays out.
-    if (ext != "jpg" && ext != "jpeg" && ext != "png" && ext != "webp") continue;
+    if (ext != "jpg" && ext != "jpeg" && ext != "png" && ext != "webp" && ext != "avif") {
+      continue;
+    }
     out.push_back(dir + "/" + name);
   }
   ::closedir(d);

@@ -29,11 +29,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
+#include "../src/avif_decode.hpp"
 #include "../src/tui/cover_geom.hpp"
 #include "../src/tui/cover_probe.hpp"
 #include "../src/tui/covers.hpp"
@@ -631,6 +633,61 @@ TEST_CASE("decode_cover decodes a real WebP to RGBA8" *
 TEST_CASE("decode_cover: a WebP body without libwebp fails cleanly, not a crash" *
           doctest::skip(SHIGOKU_HAVE_WEBP)) {
   const auto body = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.webp");
+  REQUIRE_FALSE(body.empty());
+  CHECK_FALSE(decode_cover(body).has_value());
+}
+
+// cover_2x3.avif: the same 2x3 pixels, lossless (identity matrix, full range).
+TEST_CASE("looks_like_avif: an ftyp box with an avif/avis brand, nothing else") {
+  const auto avif = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.avif");
+  const auto webp = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.webp");
+  const auto png = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.png");
+  REQUIRE_FALSE(avif.empty());
+  CHECK(looks_like_avif(avif.data(), avif.size()));
+  CHECK_FALSE(looks_like_avif(webp.data(), webp.size()));
+  CHECK_FALSE(looks_like_avif(png.data(), png.size()));
+  CHECK_FALSE(looks_like_avif(avif.data(), 15));
+  CHECK_FALSE(looks_like_avif(nullptr, 0));
+
+  auto ftyp = [](const char* major, std::vector<const char*> compat) {
+    std::vector<std::uint8_t> b(16 + 4 * compat.size());
+    b[3] = static_cast<std::uint8_t>(b.size());
+    std::memcpy(b.data() + 4, "ftyp", 4);
+    std::memcpy(b.data() + 8, major, 4);
+    for (std::size_t i = 0; i < compat.size(); ++i) {
+      std::memcpy(b.data() + 16 + 4 * i, compat[i], 4);
+    }
+    return b;
+  };
+  const auto mif1 = ftyp("mif1", {"mif1", "miaf", "avif"});
+  CHECK(looks_like_avif(mif1.data(), mif1.size()));
+  const auto avis = ftyp("avis", {});
+  CHECK(looks_like_avif(avis.data(), avis.size()));
+  const auto heic = ftyp("heic", {"mif1", "heic"});
+  CHECK_FALSE(looks_like_avif(heic.data(), heic.size()));
+  auto lying = ftyp("mif1", {"avif"});
+  lying[3] = 64;  // box claims more bytes than the buffer holds.
+  CHECK_FALSE(looks_like_avif(lying.data(), lying.size()));
+}
+
+TEST_CASE("decode_cover decodes a real AVIF to RGBA8" *
+          doctest::skip(!SHIGOKU_HAVE_AVIF)) {
+  const auto body = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.avif");
+  REQUIRE_FALSE(body.empty());
+  auto img = decode_cover(body);
+  REQUIRE(img.has_value());
+  CHECK(img->w == 2);
+  CHECK(img->h == 3);
+  REQUIRE(img->rgba.size() == 2u * 3u * 4u);
+  const auto png = decode_cover(read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) +
+                                          "/cover_2x3.png"));
+  REQUIRE(png.has_value());
+  CHECK(img->rgba == png->rgba);
+}
+
+TEST_CASE("decode_cover: an AVIF body without libavif fails cleanly, not a crash" *
+          doctest::skip(SHIGOKU_HAVE_AVIF)) {
+  const auto body = read_file(std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/cover_2x3.avif");
   REQUIRE_FALSE(body.empty());
   CHECK_FALSE(decode_cover(body).has_value());
 }

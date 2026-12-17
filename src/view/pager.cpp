@@ -54,7 +54,8 @@ bool is_image_ext(const std::string& name) {
   const std::string ext = lower_ext(name);
   // WeebCentral/Dynasty/nhentai chapters can land .webp pages (decode_page
   // in main.cpp routes those to libwebp; stb handles the rest).
-  return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp";
+  return ext == ".jpg" || ext == ".jpeg" || ext == ".png" || ext == ".webp" ||
+         ext == ".avif";
 }
 
 Result<SourcePlan, std::string> classify_paths(

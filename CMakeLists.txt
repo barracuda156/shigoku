@@ -200,6 +200,30 @@ else()
   set(SHIGOKU_HAVE_WEBP OFF)
 endif()
 
+# libavif: AVIF manga pages and covers. Opt-in (a packaging variant: it pulls
+# in an AV1 decoder); asking for it without libavif >= 1.0 is a configure error.
+option(WITH_AVIF "Decode AVIF manga pages/covers via libavif >= 1.0" OFF)
+set(SHIGOKU_HAVE_AVIF OFF)
+if(WITH_AVIF)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(AVIF IMPORTED_TARGET libavif>=1.0)
+  endif()
+  if(AVIF_FOUND)
+    add_library(shigoku::avif ALIAS PkgConfig::AVIF)
+  else()
+    find_path(AVIF_INCLUDE_DIR avif/avif.h)
+    find_library(AVIF_LIBRARY NAMES avif)
+    if(NOT AVIF_INCLUDE_DIR OR NOT AVIF_LIBRARY)
+      message(FATAL_ERROR "WITH_AVIF=ON but libavif (>= 1.0) was not found.")
+    endif()
+    add_library(shigoku_avif INTERFACE)
+    target_include_directories(shigoku_avif INTERFACE ${AVIF_INCLUDE_DIR})
+    target_link_libraries(shigoku_avif INTERFACE ${AVIF_LIBRARY})
+    add_library(shigoku::avif ALIAS shigoku_avif)
+  endif()
+  set(SHIGOKU_HAVE_AVIF ON)
+endif()
+
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
@@ -242,6 +266,14 @@ target_link_libraries(shigoku_webp_decode PUBLIC shigoku_flags shigoku_thirdpart
 if(SHIGOKU_HAVE_WEBP)
   target_link_libraries(shigoku_webp_decode PUBLIC shigoku::webp)
   target_compile_definitions(shigoku_webp_decode PUBLIC HAVE_WEBP)
+endif()
+
+add_library(shigoku_avif_decode STATIC src/avif_decode.cpp)
+target_include_directories(shigoku_avif_decode PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(shigoku_avif_decode PUBLIC shigoku_flags shigoku_thirdparty)
+if(SHIGOKU_HAVE_AVIF)
+  target_link_libraries(shigoku_avif_decode PRIVATE shigoku::avif)
+  target_compile_definitions(shigoku_avif_decode PUBLIC HAVE_AVIF)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -1025,7 +1057,7 @@ if(SHIGOKU_HAVE_CURL AND SHIGOKU_HAVE_SQLITE3)
     PRIVATE shigoku_anilist shigoku_player shigoku_aniskip shigoku_http shigoku_store
             shigoku_resolve shigoku_login shigoku_loopback shigoku_mal_login shigoku_mal_loopback
             shigoku_sync shigoku_mal_mirror shigoku_updatecheck shigoku_download
-            shigoku_webp_decode Threads::Threads shigoku_atomic)
+            shigoku_webp_decode shigoku_avif_decode Threads::Threads shigoku_atomic)
 
   # --- shigoku-manga: the manga companion app -------------
   # Second executable, same tree, shared static libs (ANALYSIS §4c). mapp.cpp
@@ -1137,7 +1169,7 @@ if(WITH_VIEWER AND PkgConfig_FOUND)
     set_target_properties(shigoku_view_bin PROPERTIES OUTPUT_NAME ${SHIGOKU_VIEW_BIN})
     target_include_directories(shigoku_view_bin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(shigoku_view_bin PRIVATE
-      PkgConfig::SDLX shigoku_webp_decode shigoku_flags shigoku_thirdparty
+      PkgConfig::SDLX shigoku_webp_decode shigoku_avif_decode shigoku_flags shigoku_thirdparty
       Threads::Threads shigoku_atomic)
     if(APPLE)
       target_link_libraries(shigoku_view_bin PRIVATE "-framework Cocoa")
@@ -2319,9 +2351,10 @@ if(WITH_TUI AND SHIGOKU_HAVE_CURL AND SHIGOKU_HAVE_SQLITE3)
   add_executable(covers_tests tests/covers_tests.cpp)
   target_compile_definitions(covers_tests PRIVATE
     SHIGOKU_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures"
-    SHIGOKU_HAVE_WEBP=$<BOOL:${SHIGOKU_HAVE_WEBP}>)
+    SHIGOKU_HAVE_WEBP=$<BOOL:${SHIGOKU_HAVE_WEBP}>
+    SHIGOKU_HAVE_AVIF=$<BOOL:${SHIGOKU_HAVE_AVIF}>)
   target_link_libraries(covers_tests PRIVATE
-    shigoku_tui shigoku_tui_render shigoku_store shigoku_domain shigoku_flags
+    shigoku_avif_decode shigoku_tui shigoku_tui_render shigoku_store shigoku_domain shigoku_flags
     shigoku_thirdparty shigoku::curl shigoku::sqlite3 Threads::Threads shigoku_atomic)
   add_test(NAME covers_tests COMMAND covers_tests)
 endif()
