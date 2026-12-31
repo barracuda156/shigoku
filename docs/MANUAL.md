@@ -50,9 +50,10 @@ works exactly the same otherwise.
   same "go back" job from inside the page or a preview pane.
 - **Mouse** — click selects whatever is under the pointer (a list row,
   a Discover card, a Settings row, a Transfers row, an episode cell,
-  a character or recommendation on a show's page, a top-bar tab); a second
-  click on the same spot shortly after is the same as pressing `Enter`; the
-  scroll wheel is the same as the up/down arrow, wherever the pointer sits.
+  a character or recommendation on a show's page, a show on a character's
+  page, a top-bar tab); a second click on the same spot shortly after is the
+  same as pressing `Enter`; the scroll wheel is the same as the up/down
+  arrow, wherever the pointer sits.
   A right click is the same as `Esc`, so it goes back a step or closes
   whatever is open. If your terminal keeps the right button for its own
   menu, click the `esc` hint itself (`space/esc back` in the bottom bar,

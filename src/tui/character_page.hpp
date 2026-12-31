@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -71,6 +72,9 @@ struct CharacterPageBox {
 inline constexpr int kCharacterBodyMinCols = 32;
 // The gap between the portrait and the body.
 inline constexpr int kCharacterBodyGap = 3;
+
+// The appearance (an index into data.appearances) whose row covers (x, y).
+[[nodiscard]] std::optional<std::size_t> character_appearance_at(const App& app, int x, int y);
 
 // One step of the page's cursor walk: down scrolls the text to its end and
 // then walks the appearances; up walks back out and scrolls up. `lines` and

@@ -200,6 +200,21 @@ CharacterPageBox character_page_box(const App& app) {
   return box;
 }
 
+std::optional<std::size_t> character_appearance_at(const App& app, int px, int py) {
+  if (app.view != View::Detail || !app.character.open) return std::nullopt;
+  const CharacterPageBox box = character_page_box(app);
+  if (px < box.x || px >= box.x + box.w || py < box.y || py >= box.y + box.rows) {
+    return std::nullopt;
+  }
+  const std::vector<CharacterLine> lines = character_page_lines(app.character, box.w);
+  const std::size_t i = std::min(app.character.scroll, max_scroll(lines, box.rows)) +
+                        static_cast<std::size_t>(py - box.y);
+  if (i >= lines.size() || lines[i].kind != CharacterLine::Kind::Appearance) {
+    return std::nullopt;
+  }
+  return lines[i].idx;
+}
+
 void character_page_clamp(CharacterPageState& page, const std::vector<CharacterLine>& lines,
                           int rows) {
   page.scroll = std::min(page.scroll, max_scroll(lines, rows));

@@ -3604,8 +3604,20 @@ void on_mouse(App& app, const MouseEvent& m) {
     }
   }
 
-  // The character page has no click targets (the wheel scrolls it above).
-  if (app.view == View::Detail && app.character.open) return;
+  // The character page: a click selects a show it lists, a double-click opens
+  // that show's page.
+  if (app.view == View::Detail && app.character.open) {
+    if (const auto item = detail::character_appearance_at(app, m.x, m.y); item.has_value()) {
+      const bool already = app.character.selected == item;
+      app.character.selected = item;
+      if (dbl && already) {
+        synth_enter();
+        return;
+      }
+      arm_double();
+    }
+    return;
+  }
 
   // The zoom's `c` section: a click takes the sub-focus onto that row,
   // a double-click is its Enter (the character's page, or the recommended show).

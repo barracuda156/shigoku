@@ -3284,6 +3284,44 @@ TEST_CASE("Esc and the right click retrace every view, each one once") {
   CHECK(app.view == View::Discover);
 }
 
+TEST_CASE("mouse: a click on a character page selects a show, a double-click opens it") {
+  auto h = zoom_with_character();
+  App& app = h->app;
+  app.win = WinSize{100, 14, 0, 0};  // too short for the whole page.
+  const auto box = shigoku::tui::detail::character_page_box(app);
+  auto row_of = [&](std::string_view needle) {
+    CellBuffer buf;
+    draw(app, buf);
+    for (int y = 0; y < buf.height(); ++y) {
+      std::string s;
+      for (int x = 0; x < buf.width(); ++x) s += static_cast<char>(buf.at(x, y).glyph & 0x7F);
+      if (s.find(needle) != std::string::npos) return y;
+    }
+    return -1;
+  };
+  tick(app, Event{press(U'G')});
+  REQUIRE(app.character.scroll > 0);
+  REQUIRE(app.character.selected == std::optional<std::size_t>(2));
+
+  // The heading and the scroll gutter are no row.
+  const int second = row_of("Sousou no Frieren 2");
+  const int header = row_of("Appears in");
+  REQUIRE(second > 0);
+  REQUIRE(header > 0);
+  tick(app, click(box.x + 4, header));
+  tick(app, click(box.x + box.w, second));
+  CHECK(app.character.selected == std::optional<std::size_t>(2));
+
+  tick(app, click(box.x + 4, second));
+  CHECK(app.character.selected == std::optional<std::size_t>(1));
+  CHECK(app.character.open);
+  tick(app, click(box.x + 4, second));
+  CHECK_FALSE(app.character.open);
+  CHECK(app.view == View::Detail);
+  REQUIRE(static_cast<std::size_t>(app.list_cursor) < app.catalog.size());
+  CHECK(app.catalog[static_cast<std::size_t>(app.list_cursor)].meta.anilist_id == 182255);
+}
+
 TEST_CASE("mouse: a right click leaves the prompts and the dialogs") {
   auto h = HistoryHarness::make();
   App& app = h->app;
