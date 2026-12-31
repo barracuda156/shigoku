@@ -29,6 +29,7 @@
 // reflowable book, whose fullscreen round trip may legitimately renumber it.
 // Unset in normal use.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -36,6 +37,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <condition_variable>
 #include <string>
 #include <thread>
@@ -404,6 +406,7 @@ int main(int argc, char** argv) {
   int content_w = 0;
   int content_h = 0;
   int logged_page = -1;
+  bool land_at_bottom = false;  // the next rescaled page opens on its last screenful.
   auto render = [&]() {
     sync_hud();
     if (need_rescale) {
@@ -445,6 +448,11 @@ int main(int argc, char** argv) {
         }
       }
       need_rescale = false;
+      if (land_at_bottom) {
+        land_at_bottom = false;
+        const int over = content_h - backend->height();
+        state.scroll_y = over > 0 ? over : 0;
+      }
     }
     Rect dst = shown_rect;
     dst.x = shown_rect.x - state.scroll_x;  // pan (zoomed past the window edge).
@@ -505,6 +513,31 @@ int main(int argc, char** argv) {
     return 0;
   }
 
+  // Take the state an event led to: whatever changed on the way is what has
+  // to be redone.
+  auto apply = [&](const ViewState& ns) {
+    if (ns == state) return;
+    const bool rescale = ns.page != state.page || ns.fit != state.fit ||
+                         ns.zoom != state.zoom;
+    const bool fs = ns.fullscreen != state.fullscreen;
+    const bool paged = ns.page != state.page;
+    state = ns;
+    if (fs) {
+      backend->set_fullscreen(state.fullscreen);
+      on_viewport();  // the window just changed size under us.
+    }
+    if (rescale) need_rescale = true;
+    if (paged && cache) {
+      cache->retain(state.page);
+      cache->prefetch(state.page - 1);
+      cache->prefetch(state.page + 1);
+    }
+    render();
+  };
+
+  using Clock = std::chrono::steady_clock;
+  std::optional<Clock::time_point> last_wheel;
+
   while (!state.quit) {
     const ViewEvent ev = backend->wait_event(/*timeout_ms=*/200);
     switch (ev.type) {
@@ -523,24 +556,19 @@ int main(int argc, char** argv) {
         // flag here would invert the next toggle.
         state.fullscreen = backend->is_fullscreen();
         const Viewport vp{content_h, backend->height(), content_w, backend->width()};
-        const ViewState ns = advance(state, ev.key, vp);
-        if (ns == state) break;
-        const bool rescale = ns.page != state.page || ns.fit != state.fit ||
-                             ns.zoom != state.zoom;
-        const bool fs = ns.fullscreen != state.fullscreen;
-        const bool paged = ns.page != state.page;
-        state = ns;
-        if (fs) {
-          backend->set_fullscreen(state.fullscreen);
-          on_viewport();  // the window just changed size under us.
-        }
-        if (rescale) need_rescale = true;
-        if (paged && cache) {
-          cache->retain(state.page);
-          cache->prefetch(state.page - 1);
-          cache->prefetch(state.page + 1);
-        }
-        render();
+        apply(advance(state, ev.key, vp));
+        break;
+      }
+      case ViewEvent::Type::Wheel: {
+        const bool fresh = !last_wheel.has_value() ||
+                           Clock::now() - *last_wheel > std::chrono::milliseconds(kWheelGapMs);
+        const Viewport vp{content_h, backend->height(), content_w, backend->width()};
+        const ViewState ns = advance_wheel(state, ev.wheel, fresh, vp);
+        land_at_bottom = ns.page < state.page;  // scrolled back into it from below.
+        apply(ns);
+        // Stamped after the page is up: what queued behind a slow decode is
+        // still the same flick.
+        last_wheel = Clock::now();
         break;
       }
     }

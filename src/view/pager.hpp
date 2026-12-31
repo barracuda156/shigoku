@@ -180,6 +180,22 @@ struct SourcePlan {
 // resets scroll; zoom survives both.
 [[nodiscard]] ViewState advance(ViewState s, Key k, Viewport vp = {});
 
+// The key a left click at `x` stands for in a window `w` wide: the arrow of
+// the half it landed in. So a click turns the page, mirrors under RTL and
+// walks a zoomed-in page first, exactly as the arrow does.
+[[nodiscard]] Key click_key(int x, int w);
+
+// Turn the wheel by `notches` (positive = away from the reader = up). A page
+// taller than the window scrolls; one with nothing left to scroll that way
+// turns, down = next and up = previous (reading order, never mirrored). Only
+// a `fresh` turn of the wheel turns a page: the rest of the same flick must
+// not run through the chapter, nor carry on past the end of a long page.
+[[nodiscard]] ViewState advance_wheel(ViewState s, int notches, bool fresh,
+                                      Viewport vp = {});
+
+// Wheel events closer together than this belong to one flick.
+inline constexpr int kWheelGapMs = 150;
+
 // Re-seat the paging state on a page list that just changed under it — a
 // reflowable document relaid out at a new window size. `new_page` is where
 // the old reading position landed, or -1 for "unknown", which keeps the old

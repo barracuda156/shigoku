@@ -74,6 +74,17 @@ Key map_key(const SDL_Event& e) {
   }
 }
 
+// A mouse button as the key it stands for; the middle one and the rest are
+// nobody's. `x` is in window coordinates, so it is measured against the
+// window's own width, not the renderer's.
+Key map_button(SDL_Window* window, int button, int x) {
+  if (button == SDL_BUTTON_RIGHT) return Key::Escape;
+  if (button != SDL_BUTTON_LEFT) return Key::Other;
+  int w = 0;
+  SDL_GetWindowSize(window, &w, nullptr);
+  return click_key(x, w);
+}
+
 // A menu command is the same intent as the equivalent keypress, so it becomes
 // one before it reaches the loop.
 Key map_menu_command(int code) {
@@ -111,6 +122,9 @@ struct Backend::Impl {
   SDL_Texture* overlay = nullptr;
   int ov_w = 0;
   int ov_h = 0;
+#if defined(VIEWER_SDL3)
+  float wheel_rest = 0.0F;  // the part of a notch not reported yet.
+#endif
 };
 
 Backend::Backend(Backend&&) noexcept = default;
@@ -132,6 +146,8 @@ std::optional<Backend> Backend::create(const std::string& title, int w, int h) {
     return std::nullopt;
   }
   auto impl = std::make_unique<Impl>();
+  // Ctrl-click is the right button of a one-button mouse.
+  SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
 
 #if defined(VIEWER_SDL3)
   impl->window = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_RESIZABLE);
@@ -232,6 +248,16 @@ ViewEvent Backend::wait_event(int timeout_ms) {
       out.type = ViewEvent::Type::Key;
       out.key = map_key(e);
       break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+      out.type = ViewEvent::Type::Key;
+      out.key = map_button(impl_->window, e.button.button, static_cast<int>(e.button.x));
+      break;
+    case SDL_EVENT_MOUSE_WHEEL:
+      out.type = ViewEvent::Type::Wheel;
+      impl_->wheel_rest += e.wheel.y;
+      out.wheel = static_cast<int>(impl_->wheel_rest);
+      impl_->wheel_rest -= static_cast<float>(out.wheel);
+      break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       out.type = ViewEvent::Type::Resize;
@@ -249,6 +275,14 @@ ViewEvent Backend::wait_event(int timeout_ms) {
     case SDL_KEYDOWN:
       out.type = ViewEvent::Type::Key;
       out.key = map_key(e);
+      break;
+    case SDL_MOUSEBUTTONDOWN:
+      out.type = ViewEvent::Type::Key;
+      out.key = map_button(impl_->window, e.button.button, e.button.x);
+      break;
+    case SDL_MOUSEWHEEL:
+      out.type = ViewEvent::Type::Wheel;
+      out.wheel = e.wheel.y;
       break;
     case SDL_WINDOWEVENT:
       if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||

@@ -94,7 +94,11 @@ std::string usage() {
          "      + / - / 0             zoom in / out / reset (Cmd +,-,0 on macOS)\n"
          "      shift+f / F11         fullscreen (View menu on macOS)\n"
          "      p                     page-number overlay\n"
-         "      q                     quit (esc leaves fullscreen first)\n";
+         "      q                     quit (esc leaves fullscreen first)\n"
+         "\n"
+         "mouse: click right / left     same as the right / left key\n"
+         "       wheel                  scroll, then turn the page\n"
+         "       right-click            same as esc\n";
 }
 
 Result<Options, std::string> parse_cli(int argc, char** argv) {
@@ -317,6 +321,22 @@ ViewState advance(ViewState s, Key k, Viewport vp) {
     case Key::Other:
       break;
   }
+  return s;
+}
+
+Key click_key(int x, int w) { return x < w / 2 ? Key::ArrowLeft : Key::ArrowRight; }
+
+ViewState advance_wheel(ViewState s, int notches, bool fresh, Viewport vp) {
+  if (notches == 0) return s;
+  const bool down = notches < 0;
+  const int max_scroll = vp.content_h - vp.viewport_h > 0 ? vp.content_h - vp.viewport_h : 0;
+  if (down ? s.scroll_y >= max_scroll : s.scroll_y <= 0) {
+    return fresh ? advance(s, down ? Key::J : Key::K, vp) : s;
+  }
+  // An eighth of the window a notch; a fast wheel reports several at once.
+  const long long step = vp.viewport_h / 8 > 0 ? vp.viewport_h / 8 : 1;
+  const long long y = s.scroll_y - notches * step;
+  s.scroll_y = static_cast<int>(y < 0 ? 0 : (y > max_scroll ? max_scroll : y));
   return s;
 }
 

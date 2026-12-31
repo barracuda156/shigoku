@@ -438,6 +438,61 @@ TEST_CASE("advance_escape_leaves_fullscreen_before_it_quits") {
 }
 
 // ===========================================================================
+// mouse — a click is an arrow, the wheel scrolls and then turns
+// ===========================================================================
+
+TEST_CASE("click_key_is_the_arrow_of_the_half_clicked") {
+  CHECK(click_key(0, 800) == Key::ArrowLeft);
+  CHECK(click_key(399, 800) == Key::ArrowLeft);
+  CHECK(click_key(400, 800) == Key::ArrowRight);
+  CHECK(click_key(799, 800) == Key::ArrowRight);
+  // So it turns pages, mirrored under RTL.
+  CHECK(advance(st(1, 5), click_key(700, 800)).page == 2);
+  CHECK(advance(st(1, 5), click_key(100, 800)).page == 0);
+  CHECK(advance(st(1, 5, /*rtl=*/true), click_key(100, 800)).page == 2);
+}
+
+TEST_CASE("advance_wheel_turns_a_page_that_fits_once_per_flick") {
+  const Viewport fits{800, 1000};
+  for (bool rtl : {false, true}) {
+    CAPTURE(rtl);
+    CHECK(advance_wheel(st(1, 5, rtl), -1, true, fits).page == 2);  // down = next.
+    CHECK(advance_wheel(st(1, 5, rtl), 1, true, fits).page == 0);   // up = previous.
+  }
+  CHECK(advance_wheel(st(1, 5), -7, true, fits).page == 2);  // one page, however hard.
+  // The tail of a flick, and a move of less than a notch, turn nothing.
+  CHECK(advance_wheel(st(1, 5), -3, false, fits) == st(1, 5));
+  CHECK(advance_wheel(st(1, 5), 0, true, fits) == st(1, 5));
+  // Clamped at both ends of the chapter.
+  CHECK(advance_wheel(st(4, 5), -1, true, fits) == st(4, 5));
+  CHECK(advance_wheel(st(0, 5), 1, true, fits) == st(0, 5));
+}
+
+TEST_CASE("advance_wheel_scrolls_a_tall_page_before_it_turns") {
+  // 2000px of page in a 1000px window: 125px a notch, 1000 to go.
+  const Viewport tall{2000, 1000};
+  ViewState s = st(1, 5, false, Fit::Width);
+  s = advance_wheel(s, -1, true, tall);
+  CHECK(s.page == 1);
+  CHECK(s.scroll_y == 125);
+  s = advance_wheel(s, -2, false, tall);  // the rest of a flick scrolls on.
+  CHECK(s.scroll_y == 375);
+  s = advance_wheel(s, -50, false, tall);
+  CHECK(s.page == 1);
+  CHECK(s.scroll_y == 1000);                              // stops at the bottom...
+  CHECK(advance_wheel(s, -1, false, tall) == s);          // ...for the whole flick.
+  const ViewState next = advance_wheel(s, -1, true, tall);  // the next one turns.
+  CHECK(next.page == 2);
+  CHECK(next.scroll_y == 0);
+  // Back up the same way: to the top, and only then to the previous page.
+  s = advance_wheel(s, 50, true, tall);
+  CHECK(s.page == 1);
+  CHECK(s.scroll_y == 0);
+  CHECK(advance_wheel(s, 1, false, tall) == s);
+  CHECK(advance_wheel(s, 1, true, tall).page == 0);
+}
+
+// ===========================================================================
 // zoom — the ladder, the key table, and apply_zoom geometry
 // ===========================================================================
 

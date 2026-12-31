@@ -20,14 +20,18 @@
 namespace shigoku::view {
 
 // A pumped window event, already normalized (SDL key syms mapped to pager::Key).
+// Mouse buttons arrive as the keys they stand for: left is the arrow of the
+// half it landed in, right is Escape.
 struct ViewEvent {
   enum class Type {
     None,    // timed out — no event.
     Key,     // `key` is set.
+    Wheel,   // `wheel` notches, positive = up; 0 = moved by less than one.
     Resize,  // window resized; `w`/`h` are the new drawable size.
     Quit,    // window close / SDL_QUIT.
   } type = Type::None;
   Key key = Key::Other;
+  int wheel = 0;
   int w = 0;
   int h = 0;
 };
