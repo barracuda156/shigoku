@@ -20,6 +20,7 @@
 #include <pty.h>
 #endif
 #include <sys/ioctl.h>
+#include <sys/select.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -32,6 +33,7 @@
 
 #include <cerrno>
 #include <chrono>
+#include <csignal>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -132,8 +134,9 @@ struct PtySession {
   void write_str(std::string_view s) { ::write(master, s.data(), s.size()); }
 
   // Drain whatever the child has written so far (non-blocking) into
-  // `accumulated`, waiting up to `timeout_ms` for at least one byte if
-  // nothing is buffered yet.
+  // `accumulated`, for `timeout_ms`. The wait between reads must end the
+  // moment there is more: a macOS pty holds 1 KB, so a fixed sleep there caps
+  // the drain far below what one full frame needs.
   void pump(int timeout_ms) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     char buf[65536];
@@ -144,11 +147,29 @@ struct PtySession {
         continue;  // keep draining while data is flowing.
       }
       if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(master, &readable);
+        timeval tv{0, 20000};
+        ::select(master + 1, &readable, nullptr, nullptr, &tv);
         continue;
       }
       break;  // EOF or hard error.
     }
+  }
+
+  // Reap the child within ~5 s, reading all the while: it cannot finish its
+  // teardown against a full pty. -1 (not an exit status) when it never ends.
+  int wait_exit() {
+    int status = 0;
+    for (int i = 0; i < 100; ++i) {
+      if (::waitpid(child, &status, WNOHANG) == child) return status;
+      pump(25);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    ::kill(child, SIGKILL);
+    ::waitpid(child, &status, 0);
+    return -1;
   }
 
   [[nodiscard]] std::string visible_text() const { return strip_ansi(accumulated); }
@@ -261,11 +282,7 @@ TEST_CASE("pty walk: search -> episode grid -> play (FixtureProvider + stub mpv)
 
   // 5) Quit cleanly; the child must exit 0 and the pty must not hang.
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
   CHECK(WEXITSTATUS(status) == 0);
@@ -320,11 +337,7 @@ TEST_CASE("pty walk: play through the mplayer slave backend (stub mplayer)") {
 
   // Quit cleanly; quit-never-hangs holds through the pipe watcher too.
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
   CHECK(WEXITSTATUS(status) == 0);
@@ -376,11 +389,7 @@ TEST_CASE("pty walk: Discover grid — axis bar, feed, axis switch, add toast") 
 
   // 6) Quit cleanly.
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
   CHECK(WEXITSTATUS(status) == 0);
@@ -436,11 +445,7 @@ TEST_CASE("pty walk: P32 mouse — click selects, double-click opens, reporting 
   // Quit; the restore must turn reporting back off (P32 DoD: no ?1002
   // residue on the shell after exit).
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   s.pump(300);  // drain the teardown bytes (the restore sequence).
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
@@ -487,12 +492,10 @@ TEST_CASE("pty walk: a shrink restored at once still ED-clears and repaints") {
   CHECK(strip_ansi(post).find("SHIGOKU") != std::string::npos);
 
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
+  REQUIRE(WIFEXITED(status));
+  CHECK(WEXITSTATUS(status) == 0);
 }
 
 TEST_CASE("pty walk: resize ED-clears and repaints the full frame") {
@@ -522,11 +525,7 @@ TEST_CASE("pty walk: resize ED-clears and repaints the full frame") {
   CHECK(strip_ansi(post).find("SHIGOKU") != std::string::npos);  // ...then full re-render.
 
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
   CHECK(WEXITSTATUS(status) == 0);
@@ -580,11 +579,7 @@ TEST_CASE("pty walk: Settings title-language change alters the rendered title (P
 
   // 4) Quit cleanly.
   s.write_str("q");
-  int status = 0;
-  for (int i = 0; i < 100; ++i) {
-    if (::waitpid(s.child, &status, WNOHANG) == s.child) break;
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-  }
+  const int status = s.wait_exit();
   ::close(s.master);
   REQUIRE(WIFEXITED(status));
   CHECK(WEXITSTATUS(status) == 0);

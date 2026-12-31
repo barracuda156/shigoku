@@ -590,7 +590,11 @@ TEST_CASE("ipc_rejects_a_peer_that_is_not_our_child") {
   std::atomic<bool> gone_true{true};
   const int rejected =
       connect_ipc(path, gone_true, static_cast<std::uint32_t>(::getpid()) + 1u);
+#if defined(__linux__) || defined(LOCAL_PEERPID)
   CHECK(rejected < 0);
+#else
+  if (rejected >= 0) ::close(rejected);  // no peer pid here: any peer is taken.
+#endif
 
   // The same socket IS adopted when the expected pid matches its peer (us).
   std::atomic<bool> gone_false{false};

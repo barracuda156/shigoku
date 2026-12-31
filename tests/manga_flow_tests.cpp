@@ -78,6 +78,7 @@ struct PageServer {
   std::thread th;
   std::vector<std::string> responses;
   std::atomic<std::size_t> served{0};
+  std::atomic<bool> stop{false};
   std::mutex mu;                       // guards requests (server thread vs test).
   std::vector<std::string> requests;   // raw request bytes, per connection.
 
@@ -101,6 +102,10 @@ struct PageServer {
       for (;;) {
         const int cfd = ::accept(listen_fd, nullptr, nullptr);
         if (cfd < 0) return;  // listen fd closed: shut down.
+        if (stop.load()) {    // the destructor's wake-up, not a client.
+          ::close(cfd);
+          return;
+        }
         char buf[2048];
         const ssize_t n = ::recv(cfd, buf, sizeof(buf), 0);
         if (n > 0) {
@@ -118,7 +123,8 @@ struct PageServer {
   ~PageServer() {
     // A bare close() does not unblock a thread parked in accept() on Linux;
     // shutdown() does (accept returns EINVAL), the dummy connect is the
-    // belt-and-braces wake for kernels where it doesn't.
+    // wake for kernels where it doesn't (macOS), told apart by `stop`.
+    stop.store(true);
     ::shutdown(listen_fd, SHUT_RDWR);
     const int wake = ::socket(AF_INET, SOCK_STREAM, 0);
     if (wake >= 0) {

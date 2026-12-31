@@ -1,8 +1,9 @@
 // scaffold_tests.cpp — P0 test target.
 //
 // Proves the test harness itself is wired: doctest compiles under our locked
-// flag set, ctest runs it, and the vendored single-headers are reachable and
-// at the versions we pinned. Real module tests replace/augment this per phase.
+// flag set, ctest runs it, and the third-party headers are reachable: the
+// vendored ones, or system ones no older. Real module tests replace/augment
+// this per phase.
 
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
@@ -14,10 +15,9 @@ TEST_CASE("doctest harness runs") {
   CHECK(1 + 1 == 2);
 }
 
-TEST_CASE("vendored nlohmann/json is at the pinned version") {
+TEST_CASE("nlohmann/json is the pinned 3.11.3 or a later 3.x") {
   CHECK(NLOHMANN_JSON_VERSION_MAJOR == 3);
-  CHECK(NLOHMANN_JSON_VERSION_MINOR == 11);
-  CHECK(NLOHMANN_JSON_VERSION_PATCH == 3);
+  CHECK(NLOHMANN_JSON_VERSION_MINOR * 1000 + NLOHMANN_JSON_VERSION_PATCH >= 11003);
 }
 
 TEST_CASE("nlohmann/json round-trips a small object") {
