@@ -1491,7 +1491,31 @@ void on_key(MgApp& app, const KeyEvent& k) {
   }
 }
 
+// The connect overlay over whatever `buf` already holds.
+void draw_connect_overlay(const MgApp& app, CellBuffer& buf) {
+  const MgApp::MgConnectSession& s = *app.connect;
+  const std::uint64_t elapsed = app.tick_count - s.started;
+  const tui::ConnectView view{s.url, elapsed / 10, elapsed * 100, false};
+  tui::draw_connect(view, Rect{0, 0, buf.width(), buf.height()}, buf);
+}
+
 void on_mouse(MgApp& app, const MouseEvent& m) {
+  // A right press is Esc wherever the pointer sits; so is a left one on the
+  // connect overlay's Esc hint, the overlay's only control.
+  const bool press = m.kind == MouseEvent::Kind::Press;
+  bool esc = press && m.button == MouseEvent::Button::Right;
+  if (!esc && press && m.button == MouseEvent::Button::Left && app.connect.has_value()) {
+    CellBuffer frame(app.win.cols, app.win.rows);
+    draw_connect_overlay(app, frame);
+    esc = tui::esc_hint_at(frame, m.x, m.y);
+  }
+  if (esc) {
+    app.last_click_tick = 0;
+    KeyEvent k;
+    k.special = KeyEvent::Special::Escape;
+    on_key(app, k);
+    return;
+  }
   if (app.connect.has_value()) return;  // captured, same as the key path.
   switch (m.kind) {
     case MouseEvent::Kind::WheelUp:
@@ -2612,11 +2636,8 @@ void draw(MgApp& app, CellBuffer& buf) {
   // owned by the terminal, not the cell grid, so it would otherwise sit ON
   // TOP of the float. Clearing the plan makes run()'s reconcile delete it.
   if (app.connect.has_value()) {
-    const MgApp::MgConnectSession& s = *app.connect;
-    const std::uint64_t elapsed = app.tick_count - s.started;
     app.cover_plan = MgCoverPlan{};
-    const tui::ConnectView view{s.url, elapsed / 10, elapsed * 100, false};
-    tui::draw_connect(view, Rect{0, 0, buf.width(), buf.height()}, buf);
+    draw_connect_overlay(app, buf);
   }
 
   // A4: the cover rect is image-owned only while pixels are actually placed.

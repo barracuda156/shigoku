@@ -295,3 +295,37 @@ TEST_CASE("see-through base: its cells emit no background, every other one still
   CHECK(visible_text(back).find("a") != std::string::npos);
   CHECK(back.find(base_sgr) != std::string::npos);
 }
+
+TEST_CASE("esc_hint_at: the hint naming Esc answers, its neighbours and the blanks do not") {
+  CellBuffer buf(60, 3);
+  buf.put_str(2, 0, "jk move \xC2\xB7 space/esc back \xC2\xB7 enter play", theme::fg3, theme::bg);
+  CHECK_FALSE(esc_hint_at(buf, 3, 0));   // jk move.
+  CHECK_FALSE(esc_hint_at(buf, 10, 0));  // the dot.
+  CHECK_FALSE(esc_hint_at(buf, 11, 0));  // the blank before the hint.
+  CHECK(esc_hint_at(buf, 12, 0));        // its first cell...
+  CHECK(esc_hint_at(buf, 21, 0));        // ...the gap inside it...
+  CHECK(esc_hint_at(buf, 25, 0));        // ...and its last.
+  CHECK_FALSE(esc_hint_at(buf, 26, 0));
+  CHECK_FALSE(esc_hint_at(buf, 30, 0));  // enter play.
+  CHECK_FALSE(esc_hint_at(buf, 55, 0));  // past the line.
+
+  // A dialog's edge ends the hint: what the row carries outside it is not
+  // read as part of the line, nor is the box's own padding.
+  buf.put_str(0, 1, "esc", theme::fg, theme::bg);
+  buf.fill(Rect{5, 1, 30, 1}, theme::elevated);
+  buf.put_str(10, 1, "esc", theme::focus, theme::elevated, Style::Bold);
+  buf.put_str(13, 1, "  stop waiting", theme::fg2, theme::elevated);
+  CHECK(esc_hint_at(buf, 11, 1));
+  CHECK(esc_hint_at(buf, 26, 1));        // the action's last cell.
+  CHECK_FALSE(esc_hint_at(buf, 6, 1));
+  CHECK_FALSE(esc_hint_at(buf, 30, 1));
+  CHECK_FALSE(esc_hint_at(buf, 40, 1));  // outside the box.
+
+  // Words that merely contain the letters do not count.
+  buf.put_str(0, 2, "rescan \xC2\xB7 escape \xC2\xB7 desc", theme::fg, theme::bg);
+  for (int x = 0; x < 30; ++x) CHECK_FALSE(esc_hint_at(buf, x, 2));
+
+  CHECK_FALSE(esc_hint_at(buf, -1, 0));
+  CHECK_FALSE(esc_hint_at(buf, 60, 0));
+  CHECK_FALSE(esc_hint_at(buf, 0, 3));
+}

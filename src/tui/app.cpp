@@ -3385,22 +3385,48 @@ void on_key(App& app, const KeyEvent& k) {
 // never disagree on behavior. A wheel notch is the same aliasing one step
 // further: it IS the view's Up/Down arrow (the P32 ledger's deferred wheel
 // alias), synthesized through on_key wherever the pointer sits — so it moves
-// whatever the arrows move, Settings rows included. Motion never reaches
-// here — the decoder drops it.
+// whatever the arrows move, Settings rows included. A right press is Esc the
+// same way, wherever the pointer sits. Motion never reaches here — the
+// decoder drops it.
 // ===========================================================================
+
+// A left press on a hint naming Esc is Esc too: the way back for terminals
+// that keep the right button for a menu of their own. Asked of the frame
+// itself, so the bottom bar and every dialog answer alike. The search bar
+// shows typed text where the hints go, so it has none.
+bool click_on_esc_hint(const App& app, const MouseEvent& m) {
+  if (app.bar == BarMode::Search) return false;
+  const bool dialog = app.connect.has_value() || app.discover_filters.visible ||
+                      app.download_picker.open;
+  if (!dialog && m.y != static_cast<int>(app.win.rows) - 1) return false;
+  CellBuffer frame;
+  draw(app, frame);
+  return esc_hint_at(frame, m.x, m.y);
+}
 
 void on_mouse(App& app, const MouseEvent& m) {
   const bool wheel = m.kind == MouseEvent::Kind::WheelUp ||
                      m.kind == MouseEvent::Kind::WheelDown;
-  // Beyond wheel, only left presses act; releases and other buttons are inert.
+  // Beyond wheel, only left and right presses act; releases and the middle
+  // button are inert.
+  const bool right = m.button == MouseEvent::Button::Right;
   if (!wheel && (m.kind != MouseEvent::Kind::Press ||
-                 m.button != MouseEvent::Button::Left)) {
+                 (m.button != MouseEvent::Button::Left && !right))) {
     return;
   }
   app.dirty = true;
-  app.last_key_debug = (wheel ? "wheel " : "click ") + std::to_string(m.x) +
-                       "," + std::to_string(m.y);
+  app.last_key_debug = (wheel ? "wheel " : right ? "right-click " : "click ") +
+                       std::to_string(m.x) + "," + std::to_string(m.y);
   debug_log("ui mouse: " + app.last_key_debug);
+
+  // Ahead of the gates below: Esc is what every one of them answers to.
+  if (!wheel && (right || click_on_esc_hint(app, m))) {
+    app.last_click_tick = 0;
+    KeyEvent k;
+    k.special = KeyEvent::Special::Escape;
+    on_key(app, k);
+    return;
+  }
 
   // Gate order mirrors on_key. The connect modal swallows everything (esc/c
   // are its only controls); an armed delete-confirm reads a click as the
@@ -3477,7 +3503,7 @@ void on_mouse(App& app, const MouseEvent& m) {
     }
     return;
   }
-  if (m.y >= static_cast<int>(app.win.rows) - 1) return;  // bottom bar: inert in v1.
+  if (m.y >= static_cast<int>(app.win.rows) - 1) return;  // bottom bar: only Esc, above.
 
   if (app.view == View::Settings) {
     if (app.settings.editing()) return;  // the edit buffer owns input.

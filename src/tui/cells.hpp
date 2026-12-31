@@ -167,4 +167,10 @@ class CellBuffer {
   mutable bool screen_stale_ = false;
 };
 
+// Whether column x of row y in a drawn frame sits on a key hint that names
+// Esc: "esc cancel", "space/esc back", "connect: esc to stop waiting". Hints
+// are set apart by " Â· " and by a change of background (a dialog's edge); the
+// blank cells around one are not part of it.
+[[nodiscard]] bool esc_hint_at(const CellBuffer& buf, int x, int y);
+
 }  // namespace shigoku::tui

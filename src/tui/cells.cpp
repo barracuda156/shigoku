@@ -341,4 +341,41 @@ void CellBuffer::flush(CellBuffer& prev, std::string& out,
   screen_stale_ = false;
 }
 
+bool esc_hint_at(const CellBuffer& buf, int x, int y) {
+  if (x < 0 || y < 0 || x >= buf.width() || y >= buf.height()) return false;
+  const Rgb bg = buf.at(x, y).bg;
+  const auto in_hint = [&](int cx) {
+    const Cell& c = buf.at(cx, y);
+    return c.bg == bg && c.glyph != U'\u00B7';
+  };
+  if (!in_hint(x)) return false;
+  int first = x;
+  int last = x;
+  while (first > 0 && in_hint(first - 1)) --first;
+  while (last + 1 < buf.width() && in_hint(last + 1)) ++last;
+
+  const auto blank = [&](int cx) {
+    const Cell& c = buf.at(cx, y);
+    return !c.continuation && (c.glyph == U' ' || c.glyph == 0);
+  };
+  while (first < last && blank(first)) ++first;
+  while (last > first && blank(last)) --last;
+  if (x < first || x > last) return false;
+
+  // A key name stands alone or beside another key ("space/esc").
+  std::u32string word;
+  const auto names_esc = [&]() {
+    return word == U"esc" || (word.size() > 4 && word.substr(word.size() - 4) == U"/esc");
+  };
+  for (int cx = first; cx <= last; ++cx) {
+    if (blank(cx)) {
+      if (names_esc()) return true;
+      word.clear();
+    } else {
+      word.push_back(buf.at(cx, y).glyph);
+    }
+  }
+  return names_esc();
+}
+
 }  // namespace shigoku::tui

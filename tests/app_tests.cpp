@@ -139,7 +139,7 @@ TEST_CASE("play_error_toast: MpvNotFound is its own kind, not a Spawn sniff (P22
 
 TEST_CASE("idle_help: Detail zoom copy matches DESIGN §7.5") {
   const std::string help = detail::idle_help(View::Detail, Pane::List);
-  CHECK(help.find("space/esc back") != std::string::npos);
+  CHECK(help.starts_with("space/esc back"));  // the line outruns 80 columns.
   // The §9 zoom-only keys are advertised (an unnamed key may as well not
   // exist — the P36 `c` section went unnoticed on hardware).
   CHECK(help.find("c cast") != std::string::npos);
@@ -3110,6 +3110,137 @@ TEST_CASE("character page keys: scroll, then walk the appearances; the grid stay
     CHECK_FALSE(app.character.open);
     CHECK(app.view == View::Detail);
     CHECK(app.char_recs.visible);
+  }
+}
+
+namespace {
+Event right_click(int x, int y) {
+  return Event{MouseEvent{MouseEvent::Kind::Press, MouseEvent::Button::Right, x, y}};
+}
+
+// Click the first cell of `hint` where the frame shows it.
+void click_hint(App& app, const std::string& hint) {
+  CellBuffer buf;
+  draw(app, buf);
+  const std::string text = screen_text(buf);
+  const std::size_t at = text.rfind(hint);
+  REQUIRE(at != std::string::npos);
+  const std::size_t row = static_cast<std::size_t>(buf.width()) + 1;  // screen_text's newline.
+  tick(app, click(static_cast<int>(at % row), static_cast<int>(at / row)));
+}
+}  // namespace
+
+TEST_CASE("mouse: a right click is Esc, one layer at a time") {
+  auto h = zoom_with_character();
+  App& app = h->app;
+  app.pane = Pane::Detail;
+  tick(app, right_click(40, 10));
+  CHECK_FALSE(app.character.open);
+  CHECK(app.view == View::Detail);
+  tick(app, right_click(40, 10));
+  CHECK(app.view == View::Browse);
+  CHECK(app.pane == Pane::Detail);
+  tick(app, right_click(3, 3));  // over a list row: still only Esc.
+  CHECK(app.pane == Pane::List);
+  tick(app, right_click(3, 3));  // nowhere further back.
+  CHECK(app.view == View::Browse);
+  CHECK_FALSE(app.quit);
+
+  // Only the press counts, or one click would walk back twice.
+  app.view = View::Detail;
+  tick(app, Event{MouseEvent{MouseEvent::Kind::Release, MouseEvent::Button::Right, 3, 3}});
+  CHECK(app.view == View::Detail);
+  tick(app, Event{MouseEvent{MouseEvent::Kind::Press, MouseEvent::Button::Middle, 3, 3}});
+  CHECK(app.view == View::Detail);
+}
+
+TEST_CASE("mouse: a right click returns to the previous view and never pairs with a left one") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  app.view = View::Browse;
+  app.pane = Pane::List;
+  for (int i = 0; i < 5; ++i) app.catalog.push_back(row_for(i + 1, "Row"));
+  tick(app, click(3, 3));
+  tick(app, right_click(3, 3));
+  tick(app, click(3, 3));  // selects: the right click came between.
+  CHECK(app.pane == Pane::List);
+
+  tick(app, Event{press(U'D')});
+  REQUIRE(app.view == View::Discover);
+  tick(app, right_click(50, 12));
+  CHECK(app.view == View::Browse);
+}
+
+TEST_CASE("mouse: a right click leaves the prompts and the dialogs") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  app.view = View::Browse;
+  app.bar = BarMode::Search;
+  app.search_query = "esc";
+  // The typed text is no hint, whatever it says.
+  tick(app, click(5, static_cast<int>(app.win.rows) - 1));
+  CHECK(app.bar == BarMode::Search);
+  tick(app, right_click(3, 3));
+  CHECK(app.bar == BarMode::Idle);
+
+  app.view = View::Discover;
+  tick(app, Event{press(U'f')});
+  REQUIRE(app.discover_filters.visible);
+  tick(app, right_click(1, 1));
+  CHECK_FALSE(app.discover_filters.visible);
+
+  app.download_picker.open = true;
+  tick(app, right_click(1, 1));
+  CHECK_FALSE(app.download_picker.open);
+
+  app.confirm_delete = 42;
+  tick(app, right_click(1, 1));
+  CHECK_FALSE(app.confirm_delete.has_value());
+}
+
+TEST_CASE("mouse: the hints naming Esc are the way back too") {
+  SUBCASE("show page and character page, at 80 columns") {
+    auto h = zoom_with_character();
+    App& app = h->app;
+    app.win = WinSize{80, 24, 0, 0};
+    click_hint(app, "space/esc back");
+    CHECK_FALSE(app.character.open);
+    CHECK(app.view == View::Detail);
+    click_hint(app, "space/esc back");  // the cast list has the keys.
+    CHECK(app.view == View::Browse);
+
+    app.view = View::Detail;
+    app.char_recs.visible = false;
+    click_hint(app, "space/esc back");
+    CHECK(app.view == View::Browse);
+
+    // The other hints on the line stay text.
+    app.view = View::Detail;
+    click_hint(app, "enter play");
+    CHECK(app.view == View::Detail);
+    CHECK_FALSE(app.play.active);
+  }
+  SUBCASE("preview pane") {
+    auto h = zoom_with_cast();
+    h->app.view = View::Browse;
+    h->app.pane = Pane::Detail;
+    click_hint(h->app, "esc back");
+    CHECK(h->app.pane == Pane::List);
+  }
+  SUBCASE("dialogs") {
+    auto h = HistoryHarness::make();
+    App& app = h->app;
+    app.view = View::Discover;
+    tick(app, Event{press(U'f')});
+    REQUIRE(app.discover_filters.visible);
+    click_hint(app, "enter apply");  // swallowed, like the rest of the box.
+    CHECK(app.discover_filters.visible);
+    click_hint(app, "esc cancel");
+    CHECK_FALSE(app.discover_filters.visible);
+
+    app.download_picker.open = true;
+    click_hint(app, "esc close");
+    CHECK_FALSE(app.download_picker.open);
   }
 }
 

@@ -474,16 +474,16 @@ void draw_bottom_bar(const App& app, CellBuffer& buf) {
     help = "type to edit \xC2\xB7 enter confirm \xC2\xB7 esc cancel";
   } else if (character_page) {
     help = detail::has_spoilers(app.character.data)
-               ? "jk scroll \xC2\xB7 enter open show \xC2\xB7 s spoilers \xC2\xB7 space/esc back"
-               : "jk scroll \xC2\xB7 enter open show \xC2\xB7 space/esc back";
+               ? "space/esc back \xC2\xB7 jk scroll \xC2\xB7 enter open show \xC2\xB7 s spoilers"
+               : "space/esc back \xC2\xB7 jk scroll \xC2\xB7 enter open show";
   } else if (cast_shown && app.char_recs.focused) {
-    help = "jk move \xC2\xB7 enter open \xC2\xB7 tab grid \xC2\xB7 c hide \xC2\xB7 space/esc back";
+    help = "space/esc back \xC2\xB7 jk move \xC2\xB7 enter open \xC2\xB7 tab grid \xC2\xB7 c hide";
   } else if (dead_end) {
-    help = "no source has this show \xC2\xB7 v try a source by hand \xC2\xB7 "
-           "P plan for later \xC2\xB7 space/esc back";
+    help = "space/esc back \xC2\xB7 no source has this show \xC2\xB7 "
+           "v try a source by hand \xC2\xB7 P plan for later";
   } else if (cast_shown) {
-    help = "hjkl grid \xC2\xB7 enter play \xC2\xB7 tab cast list \xC2\xB7 c hide \xC2\xB7 "
-           "~ similar \xC2\xB7 d download \xC2\xB7 space/esc back";
+    help = "space/esc back \xC2\xB7 hjkl grid \xC2\xB7 enter play \xC2\xB7 tab cast list \xC2\xB7 "
+           "c hide \xC2\xB7 ~ similar \xC2\xB7 d download";
   } else {
     help = detail::idle_help(app.view, app.pane);
   }
@@ -587,7 +587,9 @@ std::string idle_help(View v, Pane p) {
       // §7.5 base copy + the §9 keys that only exist here: `c` characters/
       // recommendations (P36), `d` download (P35). A key the bar never names
       // may as well not exist (the P36 section went unnoticed on hardware).
-      return "hjkl grid · enter play · v provider · c cast · ~ similar · d download · space/esc back";
+      // Back leads: the line is longer than 80 columns, and it is a click
+      // target besides.
+      return "space/esc back · hjkl grid · enter play · v provider · c cast · ~ similar · d download";
   }
   return "q quit";  // unreachable.
 }

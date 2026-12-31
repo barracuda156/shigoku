@@ -1420,6 +1420,60 @@ TEST_CASE("the connect overlay captures the keyboard until Esc") {
   CHECK(canceled);
 }
 
+TEST_CASE("mouse: a right click is Esc; the connect overlay's Esc hint is a button") {
+  const auto press_at = [](MouseEvent::Button b, int x, int y) {
+    return MgEvent{MouseEvent{MouseEvent::Kind::Press, b, x, y}};
+  };
+  MgApp& app = fresh_app();
+  app.results = {manga_row("aaa", "Alpha"), manga_row("bbb", "Beta")};
+  MgChaptersDone done;
+  done.gen = app.chapters_gen.bump();
+  done.manga_id = "aaa";
+  done.chapters = {chap("c1", "1", 10)};
+  tick(app, MgEvent{done});
+  REQUIRE(app.focus == MgFocus::Chapters);
+  tick(app, press_at(MouseEvent::Button::Right, 3, 3));
+  CHECK(app.focus == MgFocus::Results);
+  CHECK(app.cursor == 0);  // the row under the pointer was not selected.
+
+  app.prompt_open = true;
+  tick(app, press_at(MouseEvent::Button::Right, 3, 3));
+  CHECK_FALSE(app.prompt_open);
+
+  int canceled = 0;
+  const auto connect = [&]() {
+    MgApp::MgConnectSession session;
+    session.url = "https://anilist.co/api/v2/oauth/authorize";
+    session.cancel = [&canceled]() { ++canceled; };
+    app.connect = std::move(session);
+  };
+  connect();
+  tick(app, press_at(MouseEvent::Button::Right, 3, 3));
+  CHECK_FALSE(app.connect.has_value());
+  CHECK(canceled == 1);
+
+  connect();
+  tui::CellBuffer buf;
+  draw(app, buf);
+  int hx = -1;
+  int hy = -1;
+  for (int y = 0; y < buf.height(); ++y) {
+    for (int x = 0; x + 2 < buf.width(); ++x) {
+      if (buf.at(x, y).glyph == U'e' && buf.at(x + 1, y).glyph == U's' &&
+          buf.at(x + 2, y).glyph == U'c' && tui::esc_hint_at(buf, x, y)) {
+        hx = x;
+        hy = y;
+      }
+    }
+  }
+  REQUIRE(hx >= 0);
+  tick(app, press_at(MouseEvent::Button::Left, 1, 1));  // elsewhere: captured.
+  CHECK(app.connect.has_value());
+  tick(app, press_at(MouseEvent::Button::Left, hx, hy));
+  CHECK_FALSE(app.connect.has_value());
+  CHECK(canceled == 2);
+}
+
 TEST_CASE("Ctrl-C quits from the list, the search prompt and the connect overlay") {
   KeyEvent ctrl_c = key_char(U'c');
   ctrl_c.ctrl = true;
