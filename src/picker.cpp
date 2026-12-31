@@ -13,9 +13,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "child_env.hpp"
 #include "debug_log.hpp"
-
-extern char** environ;
 
 namespace shigoku::picker {
 
@@ -170,7 +169,8 @@ Pick fzf_pick(const std::string& binary, std::string_view prompt,
   posix_spawn_file_actions_adddup2(&fa, in[0], STDIN_FILENO);
   posix_spawn_file_actions_adddup2(&fa, out[1], STDOUT_FILENO);
   pid_t child = -1;
-  const int rc = ::posix_spawnp(&child, binary.c_str(), &fa, nullptr, cargv.data(), environ);
+  const int rc = ::posix_spawnp(&child, binary.c_str(), &fa, nullptr, cargv.data(),
+                                child_environ());
   posix_spawn_file_actions_destroy(&fa);
   ::close(in[0]);
   ::close(out[1]);

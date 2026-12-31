@@ -15,7 +15,7 @@
 #include <fstream>
 #include <sstream>
 
-extern char** environ;
+#include "../child_env.hpp"
 
 namespace shigoku::manga {
 
@@ -123,7 +123,7 @@ Result<int, std::string> run_viewer(const std::vector<std::string>& argv) {
 
   pid_t child = -1;
   const int rc = ::posix_spawnp(&child, argv[0].c_str(), &fa, nullptr,
-                                cargv.data(), environ);
+                                cargv.data(), child_environ());
   posix_spawn_file_actions_destroy(&fa);
   if (rc != 0) {
     // rc IS the errno (posix_spawnp returns it, the player.cpp debt-#5 rule).

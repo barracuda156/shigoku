@@ -21,12 +21,11 @@
 #include <mutex>
 #include <thread>
 
+#include "child_env.hpp"
 #include "hls.hpp"
 #include "ladder.hpp"
 #include "proxy.hpp"
 #include "subprocess.hpp"
-
-extern char** environ;
 
 namespace shigoku::download {
 
@@ -325,7 +324,7 @@ Result<Unit, DownloadError> run_ffmpeg(const std::string& ffmpeg_path,
 
   pid_t child = -1;
   const int rc = ::posix_spawnp(&child, ffmpeg_path.c_str(), &fa, nullptr,
-                                cargv.data(), environ);
+                                cargv.data(), child_environ());
   posix_spawn_file_actions_destroy(&fa);
   if (rc != 0) {
     // rc IS the errno value (posix_spawnp returns it directly). ENOENT is the

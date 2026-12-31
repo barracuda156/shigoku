@@ -17,7 +17,7 @@
 #include <cstring>
 #include <thread>
 
-extern char** environ;
+#include "child_env.hpp"
 
 namespace shigoku::subprocess {
 
@@ -91,7 +91,8 @@ Result<Output, Failure> run(const std::vector<std::string>& argv, std::string_vi
   posix_spawn_file_actions_adddup2(&fa, out_pipe[1], STDOUT_FILENO);
   posix_spawn_file_actions_addopen(&fa, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
   pid_t child = -1;
-  const int rc = ::posix_spawnp(&child, argv.front().c_str(), &fa, nullptr, cargv.data(), environ);
+  const int rc = ::posix_spawnp(&child, argv.front().c_str(), &fa, nullptr, cargv.data(),
+                                child_environ());
   posix_spawn_file_actions_destroy(&fa);
   close_all({in_sock[0], out_pipe[1]});  // the child's ends are its own now.
   if (rc != 0) {

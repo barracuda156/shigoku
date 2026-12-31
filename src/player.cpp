@@ -51,12 +51,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include "child_env.hpp"
 #include "debug_log.hpp"
 #include "http.hpp"
 #include "ladder.hpp"
 #include "proxy.hpp"
-
-extern char** environ;
 
 namespace shigoku::player {
 
@@ -773,7 +772,7 @@ Result<AttemptResult, PlayError> run_child_attempt(const BackendSpec& spec,
 
   pid_t child = -1;
   const int rc = ::posix_spawnp(&child, binary.c_str(), &fa, nullptr,
-                                cargv.data(), environ);
+                                cargv.data(), child_environ());
   posix_spawn_file_actions_destroy(&fa);
   // The child's ends are its own now (dup'd onto 0/1); the parent copies
   // close either way — on spawn failure everything closes.
