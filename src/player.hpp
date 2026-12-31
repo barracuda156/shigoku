@@ -273,7 +273,9 @@ void watch_ipc(int fd, Observed& observed, std::mutex& observed_mtx,
 // parses ANS_* answers from `ans_fd` into `observed` + Position events, and
 // returns on EOF, a dead pipe, or `gone` — draining what the child wrote
 // before exiting so the final checkpoint answer is never lost to the race.
-// Blocks SIGPIPE thread-locally (a command write can race the child's exit).
+// Blocks SIGPIPE thread-locally (a command write can race the child's exit);
+// on macOS that is not enough, so there `cmd_fd` must be a socket with
+// SO_NOSIGPIPE set.
 void watch_slave(int cmd_fd, int ans_fd, Observed& observed, std::mutex& observed_mtx,
                  const EventSink& on_event, const std::atomic<bool>& gone);
 

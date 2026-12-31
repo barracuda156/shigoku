@@ -793,6 +793,19 @@ TEST_CASE("mplayer_stub_play_local_lands_the_final_position") {
   CHECK(positions == 3);
 }
 
+// The poll after the player closed its stdin meets a dead descriptor while the
+// player still runs: that must end the polling, not the app.
+TEST_CASE("mplayer_that_stops_reading_commands_does_not_kill_the_app") {
+  PlayOpts o;
+  o.mpv_path = "mpv-must-not-run";
+  o.backend = BackendKind::Mplayer;
+  o.player_path = std::string(SHIGOKU_TEST_FIXTURES_DIR) + "/stub_deaf_player.sh";
+  o.socket_dir = "/tmp/shigoku-player-test";
+  auto r = play_local(o, "/tmp/does-not-need-to-exist.mkv", [](const PlayerEvent&) {});
+  REQUIRE(r.has_value());
+  CHECK_FALSE(r->position.has_value());
+}
+
 // ===========================================================================
 // P39 slice 4: the QMPlay2 backend — launch-only, the A6 gate stays shut
 // ===========================================================================

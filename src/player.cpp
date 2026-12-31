@@ -330,6 +330,25 @@ constexpr bool kPeerPidSupported = true;
 constexpr bool kPeerPidSupported = false;
 #endif
 
+// A write to a player that has gone must fail with EPIPE, not kill the app. On
+// macOS only a socket can ask for that: a pipe raises SIGPIPE on the process,
+// whatever the writing thread blocks. Elsewhere the thread's mask is enough.
+void no_sigpipe(int fd) {
+#if defined(SO_NOSIGPIPE)
+  const int one = 1;
+  ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+#else
+  (void)fd;
+#endif
+}
+
+void block_sigpipe_in_this_thread() {
+  sigset_t set;
+  sigemptyset(&set);
+  sigaddset(&set, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &set, nullptr);
+}
+
 // PID of the process on the other end of a connected AF_UNIX socket, or nullopt
 // if the kernel cannot answer (treated as "not our child"). Linux SO_PEERCRED;
 // macOS LOCAL_PEERPID (LOCAL_PEERCRED's xucred carries no pid). (player.rs:350)
@@ -377,6 +396,7 @@ int connect_ipc(std::string_view path, const std::atomic<bool>& gone,
   for (std::uint32_t i = 0; i < kIpcConnectTries; ++i) {
     const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd >= 0) {
+      no_sigpipe(fd);
       if (::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
         // Reject any peer that is not our mpv. An impostor holding the path
         // keeps us probing until it or the budget gives out. Where the peer-pid
@@ -406,6 +426,7 @@ int connect_ipc(std::string_view path, const std::atomic<bool>& gone,
 // while any single line is capped at kMaxIpcLineBytes.
 void watch_ipc(int fd, Observed& observed, std::mutex& observed_mtx,
                const EventSink& on_event) {
+  block_sigpipe_in_this_thread();
   // Handshake: observe time-pos (id 1) and duration (id 2).
   for (auto [id, prop] : {std::pair{1, "time-pos"}, std::pair{2, "duration"}}) {
     const std::string cmd =
@@ -538,13 +559,9 @@ std::optional<double> parse_slave_answer(std::string_view line, std::string_view
 
 void watch_slave(int cmd_fd, int ans_fd, Observed& observed, std::mutex& observed_mtx,
                  const EventSink& on_event, const std::atomic<bool>& gone) {
-  // A write can race the child's exit; with no MSG_NOSIGNAL analogue for
-  // pipes, SIGPIPE must be blocked THREAD-LOCALLY so the write returns EPIPE
-  // instead of killing the app. The pending signal dies with this thread.
-  sigset_t sigpipe_set;
-  sigemptyset(&sigpipe_set);
-  sigaddset(&sigpipe_set, SIGPIPE);
-  pthread_sigmask(SIG_BLOCK, &sigpipe_set, nullptr);
+  // A write can race the child's exit. The pending signal dies with this
+  // thread.
+  block_sigpipe_in_this_thread();
 
   // The timed wait (the ~1s poll cadence AND the `gone` responsiveness bound):
   // select on Darwin, poll elsewhere — same §3 seam as term.cpp.
@@ -721,6 +738,7 @@ Result<AttemptResult, PlayError> run_child_attempt(const BackendSpec& spec,
 
   // SlavePipes: the -slave protocol rides the child's own stdin/stdout —
   // cmd_pipe carries commands down, ans_pipe carries ANS_* answers back.
+  // cmd_pipe is a socket pair, for no_sigpipe().
   // Every end is CLOEXEC in the parent (adddup2 below clears it on the two
   // fds the child actually keeps, per POSIX dup2 semantics), so a later
   // spawn from another thread can never inherit a stray pipe end.
@@ -739,7 +757,7 @@ Result<AttemptResult, PlayError> run_child_attempt(const BackendSpec& spec,
     }
   };
   if (spec.source == PositionSource::SlavePipes) {
-    if (::pipe(cmd_pipe) != 0 || ::pipe(ans_pipe) != 0) {
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, cmd_pipe) != 0 || ::pipe(ans_pipe) != 0) {
       const int e = errno;
       close_pipes(true, true);
       return err(PlayError::spawn(std::string("pipe: ") + std::strerror(e)));
@@ -747,6 +765,7 @@ Result<AttemptResult, PlayError> run_child_attempt(const BackendSpec& spec,
     for (const int fd : {cmd_pipe[0], cmd_pipe[1], ans_pipe[0], ans_pipe[1]}) {
       ::fcntl(fd, F_SETFD, FD_CLOEXEC);
     }
+    no_sigpipe(cmd_pipe[1]);
   }
 
   // Build the C argv: [binary, argv..., nullptr].
