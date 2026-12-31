@@ -2187,6 +2187,7 @@ void on_key(App& app, const KeyEvent& k) {
       case U'H':
       case U'D':
       case U'C':
+      case U'T':
       case U'S':
         return false;  // quit and the view switches work from here too.
       case U'j':

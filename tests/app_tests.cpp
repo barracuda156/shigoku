@@ -3113,6 +3113,12 @@ TEST_CASE("character page keys: scroll, then walk the appearances; the grid stay
   }
 }
 
+TEST_CASE("character page: the Transfers tab works from it like the other tabs") {
+  auto h = zoom_with_character();
+  tick(h->app, Event{press(U'T')});
+  CHECK(h->app.view == View::Transfers);
+}
+
 TEST_CASE("character page: Enter on an appearance opens that show") {
   auto h = zoom_with_character();
   App& app = h->app;
