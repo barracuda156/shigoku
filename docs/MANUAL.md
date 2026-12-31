@@ -270,7 +270,7 @@ title, status/score chips, a synopsis, and the episode grid.
 | `Tab` (section open) | Move focus between the section and the episode grid |
 | `j`/`k`, `g`/`G` (section focused) | Move / jump through the characters, then the recommendations |
 | `Enter` (a character focused) | Open that character's page — see [Character pages](#character-pages) |
-| `Enter` (a recommendation focused) | Open *that* show's own page |
+| `Enter` (a recommendation focused) | Open *that* show's own page; `Esc` there returns to this one |
 | Click / double-click (in the section) | Focus that row / open it |
 | `Space`, `Esc` | Close the page, back to wherever you opened it from |
 | `q` | Quit |

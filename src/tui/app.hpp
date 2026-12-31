@@ -200,6 +200,17 @@ struct CharacterPageState {
   std::optional<std::size_t> selected;
 };
 
+// A show's page opened from another show's page: from a recommendation, or
+// from a character's "appears in" list. It lies over the page it came from.
+// No list serves its show, so it holds its own copy; and it keeps what the
+// page below had open, to put back when Esc returns there.
+struct ShowPage {
+  Enrichment show;
+  std::int64_t below_id = 0;      // the show of the page below.
+  CharactersRecsState char_recs;  // the page below: its cast section,
+  CharacterPageState character;   // and the character page open on it.
+};
+
 // One display line of the grouped History list (05 §2 geometry contract): a
 // group header, a hairline rule, a packed title+bar pair per entry, and one
 // blank row between groups (never inside one). `layout()` is the single
@@ -338,6 +349,8 @@ struct ScheduleState {
   void rebuild(std::int64_t now_secs);
   void nav(int dy, int visible);
   void jump(bool top, int visible);
+  // Put the cursor on a show's entry; false when it has none.
+  bool select_aid(std::int64_t anilist_id, int visible);
 
   // The flattened line layout: one Header + Rule per group, one Entry line
   // per schedule row, one Blank between groups (never inside one) — same
@@ -711,6 +724,9 @@ struct App {
   CharactersRecsState char_recs;
   // The character page opened from that section's cast list.
   CharacterPageState character;
+  // Show pages opened from a show's page, the one on screen last. Empty when
+  // the zoom shows its origin list's own selection; dropped with the zoom.
+  std::vector<ShowPage> pages;
 
   // --- toasts ---
   ToastQueue toasts;

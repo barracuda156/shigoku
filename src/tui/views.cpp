@@ -312,6 +312,22 @@ void ScheduleState::nav(int dy, int visible) {
   scroll_into_view(visible);
 }
 
+bool ScheduleState::select_aid(std::int64_t anilist_id, int visible) {
+  std::size_t ord = 0;
+  for (const ScheduleGroup& g : groups) {
+    for (const ScheduleEntry& e : g.entries) {
+      if (e.show_index < rows.size() &&
+          rows[e.show_index].enrichment.anilist_id == anilist_id) {
+        cursor = ord;
+        scroll_into_view(visible);
+        return true;
+      }
+      ++ord;
+    }
+  }
+  return false;
+}
+
 void ScheduleState::jump(bool top, int visible) {
   const std::size_t total = count();
   if (total == 0) return;
@@ -386,12 +402,18 @@ std::size_t char_recs_item_line(const CharactersAndRecommendations& data, std::s
   return line + 1 + (item - nc);  // +1 for the Recommendations header.
 }
 
+const ShowPage* page_on_top(const App& app) {
+  return app.view == View::Detail && !app.pages.empty() ? &app.pages.back() : nullptr;
+}
+
 // The Enrichment the shared detail pane/zoom renders for the current
 // selection (05 §15 pattern extended to History, P16): the Detail zoom reads
 // through its origin view (Browse's catalog cursor or History's selection);
 // the two-pane views read their own list directly. nullptr when nothing is
-// selected in the relevant list.
+// selected in the relevant list. A page opened from another show's page comes
+// first: no list serves it.
 const Enrichment* selected_enrichment(const App& app) {
+  if (const ShowPage* page = page_on_top(app); page != nullptr) return &page->show;
   const View source = (app.view == View::Detail) ? app.detail_origin : app.view;
   if (source == View::History) {
     const Show* s = app.history.selected();
@@ -429,6 +451,7 @@ const Enrichment* selected_enrichment(const App& app) {
 // members (no user_score to show), and there is no library-membership Show
 // to hand back for them.
 const Show* selected_show(const App& app) {
+  if (page_on_top(app) != nullptr) return nullptr;
   const View source = (app.view == View::Detail) ? app.detail_origin : app.view;
   if (source == View::History) return app.history.selected();
   if (source == View::Schedule) return app.schedule.selected();

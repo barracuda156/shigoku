@@ -2777,12 +2777,11 @@ TEST_CASE("Enter on a focused recommendation promotes it: fresh zoom, zero stale
 
   tick(h->app, Event{special_key(KeyEvent::Special::Enter)});
 
-  // The promoted row JOINS the catalog under the cursor — the prior list
-  // survives (P36 review: a promote must never destroy a live search page).
-  REQUIRE(h->app.catalog.size() == 2);
+  // The list the zoom was opened from is not touched: it is what Esc walks
+  // back to.
+  REQUIRE(h->app.catalog.size() == 1);
   CHECK(h->app.catalog[0].meta.anilist_id == 700);
-  CHECK(h->app.catalog[1].meta.anilist_id == 101922);
-  CHECK(h->app.list_cursor == 1);
+  CHECK(h->app.list_cursor == 0);
   CHECK(h->app.view == View::Detail);
   CHECK(h->app.detail_origin == View::Browse);
   const Enrichment* shown = shigoku::tui::detail::selected_enrichment(h->app);
@@ -3318,8 +3317,8 @@ TEST_CASE("mouse: a click on a character page selects a show, a double-click ope
   tick(app, click(box.x + 4, second));
   CHECK_FALSE(app.character.open);
   CHECK(app.view == View::Detail);
-  REQUIRE(static_cast<std::size_t>(app.list_cursor) < app.catalog.size());
-  CHECK(app.catalog[static_cast<std::size_t>(app.list_cursor)].meta.anilist_id == 182255);
+  REQUIRE(shigoku::tui::detail::selected_enrichment(app) != nullptr);
+  CHECK(shigoku::tui::detail::selected_enrichment(app)->anilist_id == 182255);
 }
 
 TEST_CASE("mouse: a right click leaves the prompts and the dialogs") {
@@ -3413,11 +3412,166 @@ TEST_CASE("character page: Enter on an appearance opens that show") {
   const Enrichment* shown = shigoku::tui::detail::selected_enrichment(app);
   REQUIRE(shown != nullptr);
   CHECK(shown->anilist_id == 170068);
-  CHECK(app.catalog.size() == 2);  // joined the list; the old row survives.
+  CHECK(app.catalog.size() == 1);  // the list below is not touched.
   CHECK_FALSE(app.char_recs.visible);  // the new show's page opens clean.
   auto hit = h->store.get_catalog(170068);
   REQUIRE(hit.has_value());
   CHECK(hit->has_value());
+}
+
+namespace {
+
+std::int64_t shown_id(const App& app) {
+  const Enrichment* e = shigoku::tui::detail::selected_enrichment(app);
+  return e == nullptr ? 0 : e->anilist_id;
+}
+
+Show airing(std::int64_t aid, const char* title, std::int64_t at) {
+  Show s;
+  s.enrichment = row_for(aid, title).meta;
+  s.enrichment.next_airing_at = at;
+  s.enrichment.next_airing_episode = 4;
+  s.list_status = ListStatus::Watching;
+  return s;
+}
+
+// zoom_with_cast, its show opened from the Calendar's second row.
+std::unique_ptr<HistoryHarness> zoom_from_calendar() {
+  auto h = zoom_with_cast();
+  App& app = h->app;
+  app.clock_epoch_secs = 1'766'232'000;
+  app.schedule.rows = {airing(1, "First", app.clock_epoch_secs + 3600),
+                       airing(700, "Frieren", app.clock_epoch_secs + 7200)};
+  app.schedule.rebuild(app.clock_epoch_secs);
+  app.schedule.cursor = 1;
+  app.detail_origin = View::Schedule;
+  app.view_trail = {View::History};
+  return h;
+}
+
+}  // namespace
+
+TEST_CASE("Esc from a show opened on another show's page returns to that page") {
+  auto h = zoom_from_calendar();
+  App& app = h->app;
+  const auto esc = [&] { tick(app, Event{special_key(KeyEvent::Special::Escape)}); };
+  const auto enter = [&] { tick(app, Event{special_key(KeyEvent::Special::Enter)}); };
+  REQUIRE(shown_id(app) == 700);
+
+  // Through a recommendation.
+  app.char_recs.cursor = 2;
+  enter();
+  CHECK(shown_id(app) == 101922);
+  CHECK(shigoku::tui::detail::selected_show(app) == nullptr);  // not Frieren's library row.
+  esc();
+  CHECK(app.view == View::Detail);
+  CHECK(shown_id(app) == 700);
+  CHECK(app.char_recs.visible);
+  CHECK(app.char_recs.focused);
+  CHECK(app.char_recs.cursor == 2);  // on the row that was opened.
+  CHECK(app.char_recs.data.recommendations.size() == 2);
+
+  // Through a character: the character's page is a step of its own.
+  app.character.open = true;
+  app.character.id = 176754;
+  app.character.show_id = 700;
+  app.character.fetched = true;
+  app.character.data = sample_character();
+  tick(app, Event{press(U'G')});
+  enter();
+  CHECK(shown_id(app) == 170068);
+  CHECK_FALSE(app.character.open);
+  tick(app, right_click(50, 12));
+  CHECK(app.character.open);
+  CHECK(app.character.selected == std::optional<std::size_t>(2));
+  CHECK(shown_id(app) == 700);
+  esc();
+  CHECK_FALSE(app.character.open);
+  CHECK(shown_id(app) == 700);
+
+  // Out of the zoom: the Calendar, on its row, then the view before it.
+  esc();
+  CHECK(app.view == View::Schedule);
+  CHECK(app.schedule.cursor == 1);
+  esc();
+  CHECK(app.view == View::History);
+}
+
+TEST_CASE("show pages stack, and a view switch drops them all") {
+  auto h = zoom_from_calendar();
+  App& app = h->app;
+  const auto open_first_rec = [&] {
+    app.char_recs.visible = true;
+    app.char_recs.focused = true;
+    app.char_recs.fetched = true;
+    app.char_recs.for_id = shown_id(app);
+    app.char_recs.data = sample_char_recs();
+    app.char_recs.cursor = shown_id(app) == 700 ? 2 : 3;
+    tick(app, Event{special_key(KeyEvent::Special::Enter)});
+  };
+  open_first_rec();
+  REQUIRE(shown_id(app) == 101922);
+  open_first_rec();
+  REQUIRE(shown_id(app) == 21);
+  tick(app, Event{press(U' ')});  // Space is the same way back.
+  CHECK(shown_id(app) == 101922);
+  CHECK(app.view == View::Detail);
+
+  // Leaving by a tab returns to the Calendar, not to a page.
+  tick(app, Event{press(U'B')});
+  CHECK(app.view == View::Browse);
+  CHECK(app.pages.empty());
+  tick(app, Event{special_key(KeyEvent::Special::Escape)});
+  CHECK(app.view == View::Schedule);
+}
+
+TEST_CASE("Esc finds the show again when the list below has changed") {
+  const auto open_rec = [](App& app) {
+    app.char_recs.cursor = 2;
+    tick(app, Event{special_key(KeyEvent::Special::Enter)});
+    REQUIRE(shown_id(app) == 101922);
+  };
+  {
+    auto h = zoom_from_calendar();
+    App& app = h->app;
+    open_rec(app);
+    app.schedule.rows.push_back(airing(2, "New", app.clock_epoch_secs + 1800));
+    app.schedule.rebuild(app.clock_epoch_secs);
+    tick(app, Event{special_key(KeyEvent::Special::Escape)});
+    CHECK(app.view == View::Detail);
+    CHECK(shown_id(app) == 700);
+    CHECK(app.schedule.cursor == 2);
+  }
+  {
+    // Gone from it: the list itself, never some other show's page.
+    auto h = zoom_from_calendar();
+    App& app = h->app;
+    open_rec(app);
+    app.schedule.rows.pop_back();
+    app.schedule.rebuild(app.clock_epoch_secs);
+    tick(app, Event{special_key(KeyEvent::Special::Escape)});
+    CHECK(app.view == View::Schedule);
+    CHECK(app.pages.empty());
+  }
+}
+
+TEST_CASE("fresh metadata for a stacked page lands on that page only") {
+  auto h = zoom_with_cast();
+  App& app = h->app;
+  app.char_recs.cursor = 2;
+  tick(app, Event{special_key(KeyEvent::Special::Enter)});
+  REQUIRE(shown_id(app) == 101922);
+  Enrichment fresh = row_for(101922, "Kimetsu no Yaiba").meta;
+  fresh.description = "Fresh.";
+  EnrichmentRefreshed ev;
+  ev.for_id = 101922;
+  ev.enrichment = fresh;
+  tick(app, Event{ev});
+  REQUIRE(shigoku::tui::detail::selected_enrichment(app) != nullptr);
+  CHECK(shigoku::tui::detail::selected_enrichment(app)->description ==
+        std::optional<std::string>("Fresh."));
+  CHECK(app.catalog[0].meta.anilist_id == 700);
+  CHECK_FALSE(app.catalog[0].meta.description.has_value());
 }
 
 TEST_CASE("character page closes with its show: a view switch or another selection") {

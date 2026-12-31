@@ -1057,6 +1057,10 @@ bool char_recs_section_shown(const App& app) {
 void apply_enrichment_to_selection(App& app, std::int64_t for_id, const Enrichment& merged) {
   const Enrichment* shown = detail::selected_enrichment(app);
   if (shown == nullptr || shown->anilist_id != for_id) return;  // stale/scrolled away.
+  if (detail::page_on_top(app) != nullptr) {
+    app.pages.back().show = merged;
+    return;
+  }
   const View source = (app.view == View::Detail) ? app.detail_origin : app.view;
   if (source == View::History) return;  // load_history already refreshed the row.
   // Schedule is store-backed like History (P37; the caller reloads its rows
@@ -1137,6 +1141,10 @@ std::optional<HealedRow> rekey_row(App& app, std::int64_t old_id, std::int64_t n
   for (Show& row : app.schedule.rows) {
     if (row.enrichment.anilist_id == old_id) row.enrichment.anilist_id = new_id;
   }
+  for (ShowPage& page : app.pages) {
+    if (page.show.anilist_id == old_id) page.show.anilist_id = new_id;
+    if (page.below_id == old_id) page.below_id = new_id;
+  }
   if (app.resume_demote == old_id) app.resume_demote = new_id;
   if (app.confirm_delete == old_id) app.confirm_delete = new_id;
   if (app.undo.has_value() && std::get<0>(*app.undo) == old_id) std::get<0>(*app.undo) = new_id;
@@ -1159,6 +1167,9 @@ void finish_heal(App& app, const HealedRow& h, const Enrichment& merged) {
     if (row.meta.anilist_id == h.old_id) row.meta = merged;
   }
   app.discover.replace_show(h.old_id, merged);
+  for (ShowPage& page : app.pages) {
+    if (page.show.anilist_id == h.new_id) page.show = merged;
+  }
   if (!h.grid_reset || !app.episode_session || app.deps->registry == nullptr ||
       app.queue == nullptr) {
     return;
@@ -1618,6 +1629,26 @@ void arm_back(App& app, View to) {
   app.view_trail.push_back(from);
 }
 
+// Put the list a show's page was opened from back on that show: the list may
+// have been reloaded or reordered while other pages lay over it. False when it
+// no longer holds the show.
+bool reselect_in_origin(App& app, std::int64_t id) {
+  const Enrichment* now = detail::selected_enrichment(app);
+  if (now != nullptr && now->anilist_id == id) return true;
+  const int visible = content_height(app.win.rows);
+  if (app.detail_origin == View::History) return app.history.select_aid(id, visible);
+  if (app.detail_origin == View::Schedule) return app.schedule.select_aid(id, visible);
+  if (app.detail_origin == View::Browse) {
+    for (std::size_t i = 0; i < app.catalog.size(); ++i) {
+      if (app.catalog[i].meta.anilist_id != id) continue;
+      app.list_cursor = static_cast<int>(i);
+      browse_scroll_into_view(app);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Move the episode grid's focus. The session owns the cursor and App.episode
 // mirrors it, so navigation writes both: a later transport step (a finished
 // play, a pin flip) must see the cell the user is on, not the one the grid
@@ -2035,7 +2066,8 @@ void on_key(App& app, const KeyEvent& k) {
     // the row takes the show's id first, so the session engages (and a play
     // lands) on that row rather than minting a second.
     if (const View source = app.view == View::Detail ? app.detail_origin : app.view;
-        source == View::Discover || source == View::Browse) {
+        detail::page_on_top(app) != nullptr || source == View::Discover ||
+        source == View::Browse) {
       if (adopt_twin(app, *show) == TwinAdoption::Adopted) show = selected_show();
       if (show == nullptr) return;
     }
@@ -2073,15 +2105,11 @@ void on_key(App& app, const KeyEvent& k) {
     }
   };
 
-  // Enter on the char_recs section's focused recommendation row (P36 slice
-  // 3): upsert catalog_cache (02 L2) then open the target's detail via the
-  // Browse serving path — the row joins app.catalog under the cursor so
-  // selected_enrichment/open_detail/the cover pipeline all serve it with zero
-  // new identity machinery. Append-or-select, never replace (P36 review): a
-  // live Browse search page must survive the promote — Escape from the
-  // promoted zoom lands back in that list, promoted row selected at its tail.
-  // The char_recs section itself resets (it belongs to the show that WAS
-  // open), so the new zoom opens clean and a `c` there fetches its own answer.
+  // Open a show from a show's page (a recommendation, a character's
+  // appearance): upsert catalog_cache (02 L2), then lay a page over the one it
+  // was opened from, which stays as it is for Esc to return to. The char_recs
+  // section and the character page belong to that show and go into the new
+  // page's keeping, so it opens clean and a `c` there fetches its own answer.
   auto promote_show = [&](const Enrichment target) {
     if (app.deps != nullptr && app.deps->store != nullptr) {
       const std::int64_t now = now_epoch_secs();
@@ -2090,19 +2118,14 @@ void on_key(App& app, const KeyEvent& k) {
                                     : std::nullopt);
       (void)app.deps->store->upsert_catalog_cache(target, now, now + ttl);
     }
-    std::size_t idx = app.catalog.size();
-    for (std::size_t i = 0; i < app.catalog.size(); ++i) {
-      if (app.catalog[i].meta.anilist_id == target.anilist_id) {
-        idx = i;
-        break;
-      }
-    }
-    if (idx == app.catalog.size()) app.catalog.push_back(CatalogRow{target});
-    app.list_cursor = static_cast<int>(idx);
-    app.detail_origin = View::Browse;
-    app.char_recs = CharactersRecsState{};
-    app.character = CharacterPageState{};
-    app.view = View::Detail;
+    const Enrichment* below = selected_show();
+    if (below == nullptr) return;
+    ShowPage page;
+    page.show = target;
+    page.below_id = below->anilist_id;
+    page.char_recs = std::exchange(app.char_recs, CharactersRecsState{});
+    page.character = std::exchange(app.character, CharacterPageState{});
+    app.pages.push_back(std::move(page));
     open_detail();
   };
 
@@ -2394,6 +2417,27 @@ void on_key(App& app, const KeyEvent& k) {
     // drops it so a re-zoom always lands on the grid (the documented
     // CharactersRecsState::focused invariant — P36 review).
     app.char_recs.focused = false;
+  };
+
+  // Esc and Space on a show's page: back to the page it was opened from, with
+  // what was open there, or out of the zoom.
+  auto leave_page = [&]() {
+    if (app.pages.empty()) {
+      demote_zoom();
+      return;
+    }
+    ShowPage left = std::move(app.pages.back());
+    app.pages.pop_back();
+    if (app.pages.empty() && !reselect_in_origin(app, left.below_id)) {
+      demote_zoom();
+      return;
+    }
+    app.char_recs = std::move(left.char_recs);
+    app.character = std::move(left.character);
+    // An answer that came while the page was covered was dropped: ask again.
+    app.char_recs.loading = false;
+    app.character.loading = false;
+    open_detail();
   };
 
   // Content-region row count (draw()'s y0=kContentY0..y1=height-1
@@ -3046,7 +3090,7 @@ void on_key(App& app, const KeyEvent& k) {
         // (DESIGN §7.4); anywhere a selection shows it promotes into the zoom.
         // (Previously the promote needed a focused pane, narrow History
         // drilled, and everything else no-op'd — three behaviors for one key.)
-        if (app.view == View::Detail) { demote_zoom(); return; }
+        if (app.view == View::Detail) { leave_page(); return; }
         if ((app.view == View::Browse || app.view == View::History) &&
             app.pane == Pane::Detail) {
           app.detail_origin = app.view;
@@ -3349,7 +3393,7 @@ void on_key(App& app, const KeyEvent& k) {
   }
 
   if (key.special == KeyEvent::Special::Escape) {
-    if (app.view == View::Detail) { demote_zoom(); return; }
+    if (app.view == View::Detail) { leave_page(); return; }
     if ((app.view == View::Browse || app.view == View::History) && app.pane == Pane::Detail) {
       app.pane = Pane::List;
       return;
@@ -4396,6 +4440,8 @@ void tick(App& app, const Event& ev) {
   // it — a selection move, a results landing, a view switch, or a cooldown
   // expiry (via Tick) all route through here. The decision is pure and spawns
   // at most one worker; UpToDate/None are the steady-state no-ops.
+  // Pages opened from a show's page go with the zoom, whichever way it closed.
+  if (app.view != View::Detail) app.pages.clear();
   // The character page first: closing it hands the poster slot back to the
   // show, which the cover reconcile below must see. Likewise the cover-art
   // setting, which decides whether that reconcile fetches at all.

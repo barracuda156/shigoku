@@ -162,6 +162,10 @@ namespace detail {
 // 0-3 into kDiscoverAxes, 4 for an open Similar feed.
 [[nodiscard]] std::optional<std::size_t> discover_axis_at(const App& app, int x, int y);
 
+// The show page on screen when it was opened from another show's page, else
+// nullptr: the zoom then shows its origin list's selection.
+[[nodiscard]] const ShowPage* page_on_top(const App& app);
+
 // Calendar: the entry ordinal (ScheduleState::Line::ord) whose row covers
 // (x, y).
 [[nodiscard]] std::optional<std::size_t> schedule_ord_at(const App& app, int x, int y);
