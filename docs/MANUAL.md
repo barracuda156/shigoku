@@ -53,6 +53,10 @@ works exactly the same otherwise.
   a character or recommendation on a show's page, a top-bar tab); a second
   click on the same spot shortly after is the same as pressing `Enter`; the
   scroll wheel is the same as the up/down arrow, wherever the pointer sits.
+  A right click is the same as `Esc`, so it goes back a step or closes
+  whatever is open. If your terminal keeps the right button for its own
+  menu, click the `esc` hint itself (`space/esc back` in the bottom bar,
+  `esc cancel` in a dialog).
   This degrades gracefully — it works even on terminals that only report
   plain button presses, not just modern ones.
 - **`Ctrl-C`** quits immediately from anywhere, without the save-on-quit
@@ -756,7 +760,8 @@ nhentai have none.
 | `A` / `S` | Connect AniList / push this title's progress to AniList now |
 | `q` | Quit |
 
-Clicks and the wheel work as in `shigoku`. Reading a chapter to its last
+Clicks and the wheel work as in `shigoku`, right click included.
+Reading a chapter to its last
 page marks it read; closing the viewer earlier remembers the page, and the
 chapter opens there next time. Once AniList is connected (the same account
 as `shigoku`'s, signed in separately with `A`), finishing a chapter of
@@ -829,6 +834,9 @@ how `shigoku-manga` reads back where you left off.
 | `shift+f` / `F11` | Fullscreen (View menu on macOS) |
 | `p` | Page-number overlay |
 | `q` | Quit (`Esc` leaves fullscreen first) |
+| Click right / left half | Same as the `right` / `left` key |
+| Wheel | Scroll a page taller than the window, then turn to the next / previous one. One flick turns one page |
+| Right click (or `Ctrl`-click on macOS) | Same as `Esc` |
 
 Two things worth knowing:
 
@@ -881,6 +889,7 @@ A flat reference of everything above, grouped by context, for grepping.
 | `~` | Similar shows to the selected one, as a Discover feed |
 | Arrow keys | Alias `h`/`j`/`k`/`l` everywhere outside a text box |
 | Mouse click / double-click / wheel | Select / activate (`Enter`) / arrow-step |
+| Right click, or a click on an `esc` hint | Same as `Esc` |
 
 **Browse**
 
