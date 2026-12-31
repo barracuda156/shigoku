@@ -1,11 +1,10 @@
-// senshi.hpp — senshi.to StreamProvider (P4, 03 §8.2). Ported from sabigoku
-// src/providers/senshi.rs: plain REST JSON keyed by MAL id. API surface:
+// senshi.hpp — senshi.to StreamProvider: plain REST JSON keyed by MAL id. API surface:
 // POST /anime/filter (search), GET /episodes/{mal} (list), GET
 // /episode-embeds/{mal}/{ep} (resolve), /posters/{mal}.webp (cover, via
 // cover_request).
 //
-// The stream recipe, beyond the Rust reference: an embed row names a
-// `remote_source_id`, and the real master plus the subtitle tracks come from
+// The stream recipe, beyond the Rust reference: an embed row names
+// a `remote_source_id`, and the real master plus the subtitle tracks come from
 // the site's player runtime (vendor.js from vidcloud), which negotiates them
 // over an ECDH / AES-GCM handshake nothing but that script reproduces. So
 // the hop runs that script under Node (senshi_oct.hpp): `__oct.open(id)`
@@ -17,9 +16,8 @@
 // AES-256-GCM under a key scraped from the watch-page bundle (or the baked
 // copy) and opened by the loopback proxy (StreamLink::playlist_cipher).
 //
-// Pure helpers are free functions over bytes/string_view (mirrors the Rust
-// file-private fns) so the golden contract runs offline without a network
-// fixture, per PORT_CPP.md P4.
+// Pure helpers are free functions over bytes/string_view, so the golden contract runs
+// offline without a network fixture.
 
 #pragma once
 
@@ -153,8 +151,8 @@ struct Sources {
 // reaches mpv --sub-file unproxied, so argv-vet alone is not enough).
 [[nodiscard]] std::optional<std::string> guarded_sub_track(const std::vector<SubTrack>& tracks);
 
-// Episode label shape: digits, at most one '.'. Rejects path tricks before a
-// URL splice.
+// Episode label shape: digits, at most one '.'. Rejects path tricks before
+// a URL splice.
 [[nodiscard]] Result<Unit, ProviderError> guard_ep_label(std::string_view s);
 
 }  // namespace detail

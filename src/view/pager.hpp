@@ -119,8 +119,8 @@ struct Viewport {
 // The one usage string (also printed on a parse error).
 [[nodiscard]] std::string usage();
 
-// Parse argv (argv[0] is the program name, skipped). Err carries a
-// human-readable reason. Flags: --rtl, --start-page N (1-based, >=1),
+// Parse argv (argv[0] is the program name, skipped). Err carries
+// a human-readable reason. Flags: --rtl, --start-page N (1-based, >=1),
 // --report-file PATH, --fit page|width, --title S, --help/-h, -- (end of
 // flags); positionals = one dir or N files (at least one required, except
 // under --help).
@@ -196,8 +196,8 @@ struct SourcePlan {
 // Wheel events closer together than this belong to one flick.
 inline constexpr int kWheelGapMs = 150;
 
-// Re-seat the paging state on a page list that just changed under it — a
-// reflowable document relaid out at a new window size. `new_page` is where
+// Re-seat the paging state on a page list that just changed under it —
+// a reflowable document relaid out at a new window size. `new_page` is where
 // the old reading position landed, or -1 for "unknown", which keeps the old
 // index and lets the clamp deal with it. Scroll offsets belong to the old
 // layout and are dropped; zoom, fit, RTL, HUD and fullscreen are the

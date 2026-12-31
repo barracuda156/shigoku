@@ -1,7 +1,7 @@
 // sqlite_util.hpp — sqlite3 C-API scaffolding shared by the anime and manga
 // library stores. Internal and header-only: include it from those two .cpp
-// files only, never from another header. Everything that returns an error is a
-// template over the store's error type E, which must offer sqlite(std::string),
+// files only, never from another header. Everything that returns an error is
+// a template over the store's error type E, which must offer sqlite(std::string),
 // schema_invalid(uint32_t), schema_too_new(uint32_t, uint32_t),
 // schema_missing(uint32_t) and read_only(std::string).
 #pragma once
@@ -207,8 +207,8 @@ Result<std::uint32_t, E> user_version(sqlite3* db, std::uint32_t max_version) {
   return uv;
 }
 
-// user_version alone proves nothing: a stamped version over missing DDL (a
-// foreign file, a mid-write backup) must fail here, not as a raw "no such
+// user_version alone proves nothing: a stamped version over missing DDL
+// (a foreign file, a mid-write backup) must fail here, not as a raw "no such
 // table" later (store.rs verify_schema_present, ROD-434).
 template <class E>
 Result<Unit, E> verify_schema_present(sqlite3* db, std::string_view table,
