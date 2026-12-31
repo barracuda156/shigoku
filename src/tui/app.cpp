@@ -3543,6 +3543,20 @@ void on_mouse(App& app, const MouseEvent& m) {
     return;
   }
 
+  // Calendar: a click selects the show, a double-click opens its page.
+  if (app.view == View::Schedule) {
+    if (const auto ord = detail::schedule_ord_at(app, m.x, m.y); ord.has_value()) {
+      const bool already = app.schedule.cursor == *ord;
+      app.schedule.cursor = *ord;
+      if (dbl && already) {
+        synth_enter();
+        return;
+      }
+      arm_double();
+    }
+    return;
+  }
+
   // Transfers: a click selects the job, show or file line; double-click is
   // its Enter.
   if (app.view == View::Transfers) {

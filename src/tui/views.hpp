@@ -162,6 +162,10 @@ namespace detail {
 // 0-3 into kDiscoverAxes, 4 for an open Similar feed.
 [[nodiscard]] std::optional<std::size_t> discover_axis_at(const App& app, int x, int y);
 
+// Calendar: the entry ordinal (ScheduleState::Line::ord) whose row covers
+// (x, y).
+[[nodiscard]] std::optional<std::size_t> schedule_ord_at(const App& app, int x, int y);
+
 // Settings: the kSettingsRows index of the Row line at (x, y).
 [[nodiscard]] std::optional<std::size_t> settings_row_at(const App& app, int x, int y);
 

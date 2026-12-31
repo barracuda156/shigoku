@@ -1796,6 +1796,76 @@ TEST_CASE("Calendar: dated headers from today, local clock times, countdown insi
   CHECK(later_row.find("premiere") != std::string::npos);
 }
 
+TEST_CASE("Calendar: a click selects a show, a double-click opens it") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  app.view = View::Schedule;
+  app.win = WinSize{80, 12, 0, 0};
+  const std::int64_t now = 1'766'232'000;  // Sat 2025-12-20 12:00 UTC
+  for (int i = 0; i < 8; ++i) {
+    Show s;
+    s.enrichment.anilist_id = i + 1;
+    s.enrichment.title_romaji = "Show " + std::to_string(i + 1);
+    s.enrichment.next_airing_at = now + (i + 1) * 43200;  // two a day.
+    s.enrichment.next_airing_episode = 2;
+    s.list_status = ListStatus::Watching;
+    app.schedule.rows.push_back(s);
+  }
+  app.clock_epoch_secs = now;
+  app.schedule.rebuild(now);
+
+  auto row_of = [&](std::string_view needle) {
+    CellBuffer buf;
+    draw(app, buf);
+    for (int y = 0; y < buf.height(); ++y) {
+      std::string s;
+      for (int x = 0; x < buf.width(); ++x) s += static_cast<char>(buf.at(x, y).glyph & 0x7F);
+      if (s.find(needle) != std::string::npos) return y;
+    }
+    return -1;
+  };
+  const auto press_at = [&](int x, int y) {
+    MouseEvent m;
+    m.kind = MouseEvent::Kind::Press;
+    m.button = MouseEvent::Button::Left;
+    m.x = x;
+    m.y = y;
+    tick(app, Event{m});
+  };
+  const auto selected = [&] { return app.schedule.selected()->enrichment.anilist_id; };
+
+  const int second = row_of("Show 2");
+  REQUIRE(second > 0);
+  press_at(12, second);
+  CHECK(selected() == 2);
+  CHECK(app.view == View::Schedule);
+
+  // A day header, its rule, the edges and the bottom bar are no row.
+  const int header = row_of("sun 21 dec");
+  REQUIRE(header > 0);
+  press_at(12, header);
+  press_at(12, header + 1);
+  press_at(0, second);
+  press_at(79, second);
+  press_at(12, 11);
+  CHECK(selected() == 2);
+
+  // Scrolled down, the row under the pointer is still the one that answers.
+  for (int i = 0; i < 20; ++i) tick(app, Event{KeyEvent{U'j', KeyEvent::Special::None, false}});
+  REQUIRE(app.schedule.scroll > 0);
+  const int seventh = row_of("Show 7");
+  REQUIRE(seventh > 0);
+  press_at(12, seventh);
+  CHECK(selected() == 7);
+  press_at(12, seventh);
+  CHECK(app.view == View::Detail);
+  CHECK(app.detail_origin == View::Schedule);
+
+  tick(app, Event{KeyEvent{0, KeyEvent::Special::Escape, false}});
+  CHECK(app.view == View::Schedule);
+  CHECK(selected() == 7);
+}
+
 TEST_CASE("Browse P adds the selected row to the watchlist (05 §4)") {
   auto h = HistoryHarness::make();
   h->app.view = View::Browse;

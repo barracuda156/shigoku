@@ -1990,6 +1990,19 @@ std::optional<std::size_t> history_ord_at(const App& app, int px, int py) {
   return li.ord;
 }
 
+std::optional<std::size_t> schedule_ord_at(const App& app, int px, int py) {
+  if (app.view != View::Schedule) return std::nullopt;
+  if (px < 2 || px >= 2 + static_cast<int>(app.win.cols) - 3) return std::nullopt;
+  const int y0 = kContentY0;
+  const int y1 = static_cast<int>(app.win.rows) - 1;
+  if (py < y0 || py >= y1) return std::nullopt;
+  const std::vector<ScheduleState::Line> lines = app.schedule.layout();
+  const std::size_t idx = app.schedule.scroll + static_cast<std::size_t>(py - y0);
+  if (idx >= lines.size()) return std::nullopt;
+  if (lines[idx].kind != ScheduleState::Line::Kind::Entry) return std::nullopt;
+  return lines[idx].ord;
+}
+
 bool detail_column_contains(const App& app, int px, int py) {
   const int y0 = kContentY0;
   const int y1 = static_cast<int>(app.win.rows) - 1;
