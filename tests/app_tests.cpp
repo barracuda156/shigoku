@@ -2284,7 +2284,7 @@ TEST_CASE("synopsis renders right of the cover (zoom and two-pane alike)") {
   CHECK(saw);
 }
 
-TEST_CASE("Esc walks back to the previous view, one-shot (HW #6)") {
+TEST_CASE("Esc walks back to the previous view, never forward again") {
   auto h = HistoryHarness::make();
   h->app.view = View::Browse;
 
@@ -2303,11 +2303,13 @@ TEST_CASE("Esc walks back to the previous view, one-shot (HW #6)") {
   tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
   CHECK(h->app.view == View::Browse);
 
-  // Two hops remember only the last origin: B → D → S, Esc lands on D.
+  // Two hops are two steps back: B → D → S, then D, then B.
   tick(h->app, Event{press(U'D')});
   tick(h->app, Event{press(U'S')});
   tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
   CHECK(h->app.view == View::Discover);
+  tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
+  CHECK(h->app.view == View::Browse);
 }
 
 // --- P34 `s` score prompt: dispatch coverage (review follow-up) -------------
@@ -3169,6 +3171,47 @@ TEST_CASE("mouse: a right click returns to the previous view and never pairs wit
   REQUIRE(app.view == View::Discover);
   tick(app, right_click(50, 12));
   CHECK(app.view == View::Browse);
+}
+
+TEST_CASE("Esc and the right click retrace every view, each one once") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  const auto esc = [&] { tick(app, Event{special_key(KeyEvent::Special::Escape)}); };
+  app.view = View::History;
+
+  tick(app, click(65, 0));  // the [T]ransfers tab.
+  REQUIRE(app.view == View::Transfers);
+  tick(app, Event{press(U'C')});
+  tick(app, Event{press(U'D')});
+  REQUIRE(app.view == View::Discover);
+  esc();
+  CHECK(app.view == View::Schedule);
+  tick(app, right_click(50, 12));
+  CHECK(app.view == View::Transfers);
+  esc();
+  CHECK(app.view == View::History);
+  CHECK(app.view_trail.empty());
+  esc();
+  CHECK(app.view == View::History);
+
+  // Going to and fro between two views leaves one step, not one per switch.
+  for (int i = 0; i < 4; ++i) {
+    tick(app, Event{press(U'D')});
+    tick(app, Event{press(U'H')});
+  }
+  CHECK(app.view_trail == std::vector<View>{View::Discover});
+
+  // A step taken after walking back starts from there.
+  tick(app, Event{press(U'C')});
+  esc();
+  REQUIRE(app.view == View::History);
+  tick(app, Event{press(U'T')});
+  esc();
+  CHECK(app.view == View::History);
+  esc();
+  CHECK(app.view == View::Discover);
+  esc();
+  CHECK(app.view == View::Discover);
 }
 
 TEST_CASE("mouse: a right click leaves the prompts and the dialogs") {
@@ -4166,17 +4209,17 @@ TEST_CASE("Transfers: T opens it, Esc goes back, its tab does what T does") {
   tick(h->app, Event{press(U'T')});
   CHECK(h->app.view == View::Transfers);
   CHECK(h->app.pane == Pane::List);
-  CHECK(h->app.view_back == std::optional<View>(View::Browse));
+  CHECK(h->app.view_trail == std::vector<View>{View::Browse});
   tick(h->app, Event{press(U'T')});  // already there: nothing.
   CHECK(h->app.view == View::Transfers);
-  CHECK(h->app.view_back == std::optional<View>(View::Browse));
+  CHECK(h->app.view_trail == std::vector<View>{View::Browse});
   tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
   CHECK(h->app.view == View::Browse);
-  CHECK_FALSE(h->app.view_back.has_value());
+  CHECK(h->app.view_trail.empty());
 
   tick(h->app, click(65, 0));  // [T]ransfers spans 60..70 on this 100-column screen.
   CHECK(h->app.view == View::Transfers);
-  CHECK(h->app.view_back == std::optional<View>(View::Browse));
+  CHECK(h->app.view_trail == std::vector<View>{View::Browse});
 }
 
 TEST_CASE("Transfers: T from a page opened there leaves Esc its way back") {
@@ -4195,7 +4238,7 @@ TEST_CASE("Transfers: T from a page opened there leaves Esc its way back") {
   REQUIRE(h->app.detail_origin == View::Transfers);
   tick(h->app, Event{press(U'T')});
   CHECK(h->app.view == View::Transfers);
-  CHECK(h->app.view_back == std::optional<View>(View::Browse));
+  CHECK(h->app.view_trail == std::vector<View>{View::Browse});
   tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
   CHECK(h->app.view == View::Browse);
 
@@ -4205,12 +4248,12 @@ TEST_CASE("Transfers: T from a page opened there leaves Esc its way back") {
   tick(h->app, Event{press(U'H')});
   REQUIRE(h->app.view == View::History);
   tick(h->app, Event{press(U'B')});
-  REQUIRE(h->app.view_back == std::optional<View>(View::History));
+  REQUIRE(h->app.view_trail == std::vector<View>{View::History});
   tick(h->app, Event{press(U' ')});
   REQUIRE(h->app.view == View::Detail);
   tick(h->app, Event{press(U'B')});
   CHECK(h->app.view == View::Browse);
-  CHECK(h->app.view_back == std::optional<View>(View::History));
+  CHECK(h->app.view_trail == std::vector<View>{View::History});
   wipe_tree(root);
 }
 

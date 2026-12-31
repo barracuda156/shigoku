@@ -1609,11 +1609,13 @@ View back_target(const App& app) {
 }
 
 // Arm Esc before switching to `to`. Leaving a show's page for the view it was
-// opened over keeps the slot already armed: one naming `to` itself would
-// leave Esc nothing to do there.
+// opened over keeps the trail as it is: a step naming `to` itself would leave
+// Esc nothing to do there.
 void arm_back(App& app, View to) {
   const View from = back_target(app);
-  if (from != to) app.view_back = from;
+  if (from == to) return;
+  std::erase_if(app.view_trail, [&](View v) { return v == from || v == to; });
+  app.view_trail.push_back(from);
 }
 
 // Move the episode grid's focus. The session owns the cursor and App.episode
@@ -3355,11 +3357,14 @@ void on_key(App& app, const KeyEvent& k) {
     // Esc = the previous page, once every inner
     // layer (modal/bar/zoom/pane, all handled above) has declined the key.
     // Ride the view's own letter through on_key so persist-on-leave and
-    // reload-on-enter fire exactly as if the user had typed it, then clear
-    // the slot the letter case re-armed: Esc walks back, never forward.
-    if (app.view_back.has_value() && *app.view_back != app.view) {
+    // reload-on-enter fire exactly as if the user had typed it, then drop
+    // the step the letter case added: Esc walks back, never forward.
+    if (!app.view_trail.empty()) {
+      std::vector<View> rest = app.view_trail;
+      const View to = rest.back();
+      rest.pop_back();
       KeyEvent back;
-      switch (*app.view_back) {
+      switch (to) {
         case View::Browse: back.codepoint = U'B'; break;
         case View::History: back.codepoint = U'H'; break;
         case View::Discover: back.codepoint = U'D'; break;
@@ -3369,7 +3374,7 @@ void on_key(App& app, const KeyEvent& k) {
         case View::Detail: return;  // never stored (back_target unwraps it).
       }
       on_key(app, back);
-      app.view_back = std::nullopt;
+      app.view_trail = std::move(rest);
       return;
     }
     return;  // nothing to go back to: Esc no-op (q handles quit).

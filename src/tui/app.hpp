@@ -557,11 +557,11 @@ struct App {
   View view = View::Browse;
   Pane pane = Pane::List;
   View detail_origin = View::Browse;  // DESIGN §5.3: where `Space` zoomed from.
-  // One-slot "previous page" for Esc: armed by
-  // every top-level view switch (letters, tab clicks, the `/` jump), popped
-  // by Esc once the zoom/pane/bar layers have all had their say. One-shot —
-  // popping clears it, so Esc only ever walks BACK, never forward again.
-  std::optional<View> view_back;
+  // The views Esc walks back through, the latest last: extended by every
+  // top-level view switch (letters, tab clicks, the `/` jump), popped by Esc
+  // once the zoom/pane/bar layers have all had their say. Holds each view at
+  // most once and never the current one, so the walk always ends.
+  std::vector<View> view_trail;
 
   // --- bottom bar / input ---
   BarMode bar = BarMode::Idle;

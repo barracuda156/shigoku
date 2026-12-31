@@ -881,7 +881,7 @@ A flat reference of everything above, grouped by context, for grepping.
 | Key | Action |
 |---|---|
 | `Space` | Zoom toggle: open the current selection's full page, or close it from inside |
-| `Esc` | One step back (close a page/pane/overlay/prompt) |
+| `Esc` | One step back (close a page/pane/overlay/prompt, then return through the tabs you came from) |
 | `q` | Quit (saves Settings first if you were editing there) |
 | `Ctrl-C` | Quit immediately, no save step |
 | `B` / `H` / `D` / `C` / `T` / `S` | Jump to Browse / History / Discover / Calendar / Transfers / Settings |
