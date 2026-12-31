@@ -1480,6 +1480,28 @@ TEST_CASE("mouse: a right click is Esc; the connect overlay's Esc hint is a butt
   CHECK(canceled == 2);
 }
 
+TEST_CASE("connect: c copies the link and says whether it worked") {
+  MgApp& app = fresh_app();
+  MgApp::MgConnectSession session;
+  session.url = "https://example.invalid/authorize";
+  std::string clip;
+  session.copy = [&clip](const std::string& text) {
+    clip = text;
+    return true;
+  };
+  app.connect = std::move(session);
+  KeyEvent c;
+  c.codepoint = U'c';
+  tick(app, MgEvent{c});
+  REQUIRE(app.connect.has_value());
+  CHECK(clip == "https://example.invalid/authorize");
+  CHECK(app.connect->copied == tui::LinkCopy::Done);
+  app.connect->copy = nullptr;
+  tick(app, MgEvent{c});
+  CHECK(app.connect->copied == tui::LinkCopy::Failed);
+  app.connect.reset();
+}
+
 TEST_CASE("mouse: the top bar's hints are their keys") {
   MgApp& app = fresh_app();
   app.win = tui::WinSize{160, 30, 0, 0};

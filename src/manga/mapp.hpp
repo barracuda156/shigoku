@@ -26,6 +26,7 @@
 #include "../auth.hpp"
 #include "../http.hpp"
 #include "../tui/cells.hpp"
+#include "../tui/connect.hpp"
 #include "../tui/cover_geom.hpp"
 #include "../tui/cover_probe.hpp"  // CoverBackend — the probe's verdict.
 #include "../tui/covers.hpp"
@@ -271,6 +272,8 @@ struct MgApp {
     std::string url;
     std::uint64_t started = 0;
     std::function<void()> cancel;
+    tui::LinkCopy copied = tui::LinkCopy::None;
+    std::function<bool(const std::string&)> copy;  // puts the url on the clipboard.
   };
   std::optional<MgConnectSession> connect;
 

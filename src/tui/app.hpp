@@ -768,7 +768,8 @@ struct App {
   struct ConnectSession {
     std::string url;               // authorize URL, for display/copy.
     TickCount started = 0;         // spinner + 10s paste-hint clock.
-    bool copied = false;           // "copy link" affordance state.
+    LinkCopy copied = LinkCopy::None;
+    std::function<bool(const std::string&)> copy;  // puts the url on the clipboard.
     std::function<void()> cancel;  // wakes the blocked loopback accept().
   };
   std::optional<ConnectSession> connect;

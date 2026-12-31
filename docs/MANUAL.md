@@ -547,7 +547,8 @@ is entirely optional.
 Settings → AniList → *connect* opens your browser to approve access,
 then waits for the redirect on `127.0.0.1:8767`. If the browser doesn't
 open on its own, or nothing answers at that address, press `c` on the
-"connecting" screen to copy the URL and paste it in yourself; `Esc` stops
+"connecting" screen to copy the URL and paste it in yourself (outside macOS
+that takes `wl-copy`, `xclip` or `xsel`, whichever is installed); `Esc` stops
 waiting (a callback that's already arrived still completes in the
 background). Once connected:
 

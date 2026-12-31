@@ -3478,10 +3478,21 @@ TEST_CASE("mouse: a click on a key hint is that key") {
     App::ConnectSession session;
     session.url = "https://example.invalid/authorize";
     session.cancel = []() {};
+    std::string clip;
+    bool works = false;
+    session.copy = [&](const std::string& text) {
+      if (works) clip = text;
+      return works;
+    };
     app.connect = std::move(session);
     click_hint(app, "copy link");
     REQUIRE(app.connect.has_value());
-    CHECK(app.connect->copied);
+    CHECK(app.connect->copied == LinkCopy::Failed);
+    app.tick_count += 10;
+    works = true;
+    click_hint(app, "couldn't copy the link");
+    CHECK(app.connect->copied == LinkCopy::Done);
+    CHECK(clip == "https://example.invalid/authorize");
   }
 }
 

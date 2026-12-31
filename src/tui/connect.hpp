@@ -16,12 +16,15 @@
 
 namespace shigoku::tui {
 
+// What became of the last "copy link".
+enum class LinkCopy { None, Done, Failed };
+
 // Render inputs, owned app-side as the connect session.
 struct ConnectView {
   std::string_view url;
   std::uint64_t elapsed_secs = 0;
   std::uint64_t elapsed_millis = 0;  // for the spinner phase; wraps fine at u64.
-  bool copied = false;
+  LinkCopy copied = LinkCopy::None;
 };
 
 void draw_connect(const ConnectView& view, const Rect& area, CellBuffer& buf);

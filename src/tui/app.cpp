@@ -28,6 +28,7 @@
 // allowed to include them: it implements the worker spawns, not the render.
 #include "../anilist.hpp"
 #include "../aniskip.hpp"
+#include "../clipboard.hpp"
 #include "../debug_log.hpp"
 #include "../download.hpp"
 #include "../download_library.hpp"
@@ -535,7 +536,7 @@ void open_connect(App& app) {
   App::ConnectSession session;
   session.url = url;
   session.started = app.tick_count;
-  session.copied = false;
+  session.copy = clipboard::copy;
   session.cancel = [canceler]() mutable { canceler.cancel(); };
   app.connect = std::move(session);
 }
@@ -595,7 +596,7 @@ void open_mal_connect(App& app) {
   App::ConnectSession session;
   session.url = url;
   session.started = app.tick_count;
-  session.copied = false;
+  session.copy = clipboard::copy;
   session.cancel = [canceler]() mutable { canceler.cancel(); };
   app.connect = std::move(session);
 }
@@ -2560,7 +2561,8 @@ void on_key(App& app, const KeyEvent& k) {
       return;
     }
     if (k.special == S::None && !k.ctrl && k.codepoint == U'c') {
-      app.connect->copied = true;
+      App::ConnectSession& s = *app.connect;
+      s.copied = s.copy && s.copy(s.url) ? LinkCopy::Done : LinkCopy::Failed;
       return;
     }
     return;  // everything else inert while connecting.

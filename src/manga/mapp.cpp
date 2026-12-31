@@ -20,6 +20,7 @@
 #include <utility>
 #include <variant>
 
+#include "../clipboard.hpp"
 #include "../debug_log.hpp"
 #include "../login.hpp"
 #include "../loopback.hpp"
@@ -567,6 +568,7 @@ void open_connect(MgApp& app) {
   session.url = url;
   session.started = app.tick_count;
   session.cancel = [canceler]() mutable { canceler.cancel(); };
+  session.copy = clipboard::copy;
   app.connect = std::move(session);
   app.dirty = true;
 }
@@ -1313,6 +1315,10 @@ void on_key(MgApp& app, const KeyEvent& k) {
       app.connect.reset();
       app.toasts.push(tui::ToastKind::Info, "connect canceled", app.tick_count);
       app.dirty = true;
+    } else if (k.codepoint == U'c') {
+      MgApp::MgConnectSession& s = *app.connect;
+      s.copied = s.copy && s.copy(s.url) ? tui::LinkCopy::Done : tui::LinkCopy::Failed;
+      app.dirty = true;
     }
     return;
   }
@@ -1495,7 +1501,7 @@ void on_key(MgApp& app, const KeyEvent& k) {
 void draw_connect_overlay(const MgApp& app, CellBuffer& buf) {
   const MgApp::MgConnectSession& s = *app.connect;
   const std::uint64_t elapsed = app.tick_count - s.started;
-  const tui::ConnectView view{s.url, elapsed / 10, elapsed * 100, false};
+  const tui::ConnectView view{s.url, elapsed / 10, elapsed * 100, s.copied};
   tui::draw_connect(view, Rect{0, 0, buf.width(), buf.height()}, buf);
 }
 

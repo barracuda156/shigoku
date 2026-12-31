@@ -415,7 +415,7 @@ target_link_libraries(shigoku_oauth_listener PUBLIC shigoku_flags shigoku_thirdp
 if(SHIGOKU_HAVE_CURL AND SHIGOKU_HAVE_SQLITE3)
   add_library(shigoku_login STATIC src/login.cpp)
   target_include_directories(shigoku_login PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-  target_link_libraries(shigoku_login PUBLIC shigoku_anilist shigoku_auth shigoku_oauth_listener shigoku_domain shigoku_flags shigoku_thirdparty)
+  target_link_libraries(shigoku_login PUBLIC shigoku_anilist shigoku_auth shigoku_oauth_listener shigoku_subprocess shigoku_domain shigoku_flags shigoku_thirdparty)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -534,7 +534,7 @@ endif()
 # a buffer, stdout kept, stderr dropped, a wall-clock bound, the child always
 # reaped). posix_spawnp + select; no curl, no TUI.
 # ---------------------------------------------------------------------------
-add_library(shigoku_subprocess STATIC src/subprocess.cpp)
+add_library(shigoku_subprocess STATIC src/subprocess.cpp src/clipboard.cpp)
 target_include_directories(shigoku_subprocess PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(shigoku_subprocess PUBLIC Threads::Threads)
 

@@ -162,8 +162,15 @@ void draw_connect(const ConnectView& view, const Rect& area, CellBuffer& buf) {
     }
   }
 
-  const std::string copy_action = view.copied ? "copied \xE2\x9C\x93" : "copy link";
-  const Rgb copy_color = view.copied ? theme::fg : theme::fg2;
+  std::string copy_action = "copy link";
+  Rgb copy_color = theme::fg2;
+  if (view.copied == LinkCopy::Done) {
+    copy_action = "copied \xE2\x9C\x93";
+    copy_color = theme::fg;
+  } else if (view.copied == LinkCopy::Failed) {
+    copy_action = "couldn't copy the link";
+    copy_color = theme::warn;
+  }
   draw_key_hint(buf, modal, at(11 + band_h), "c", copy_action, copy_color);
   // "stop waiting", not "cancel": a callback already landing still completes;
   // esc only stops the wait (ROD-448 review).

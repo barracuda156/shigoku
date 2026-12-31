@@ -43,7 +43,7 @@ void append_utf8(std::string& out, char32_t cp) {
 }
 
 std::vector<std::string> render_rows(int w, int h, std::uint64_t elapsed_secs) {
-  ConnectView view{kUrl, elapsed_secs, elapsed_secs * 1000, false};
+  ConnectView view{kUrl, elapsed_secs, elapsed_secs * 1000, LinkCopy::None};
   CellBuffer buf(w, h);
   buf.clear(theme::bg);
   draw_connect(view, Rect{0, 0, w, h}, buf);

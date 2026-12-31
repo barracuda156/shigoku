@@ -8,6 +8,7 @@
 #include <chrono>
 #include <string>
 
+#include "../src/clipboard.hpp"
 #include "../src/subprocess.hpp"
 
 using namespace shigoku;
@@ -67,4 +68,21 @@ TEST_CASE("run_reports_a_signalled_child_as_minus_one") {
   auto r = run({"/bin/sh", "-c", "kill -9 $$"}, "", 10000);
   REQUIRE(r.has_value());
   CHECK(r->exit_code == -1);
+}
+
+TEST_CASE("clipboard_offer_reports_whether_the_helper_took_the_text") {
+  using clipboard::detail::offer;
+  CHECK(offer({"/bin/sh", "-c", "test \"$(cat)\" = 'https://example.invalid/?a=1&b=2'"},
+              "https://example.invalid/?a=1&b=2"));
+  CHECK_FALSE(offer({"/bin/sh", "-c", "cat >/dev/null; exit 1"}, "x"));
+  CHECK_FALSE(offer({"shigoku-no-such-binary-7f3a"}, "x"));
+}
+
+TEST_CASE("clipboard_offer_does_not_wait_for_what_the_helper_leaves_behind") {
+  const auto t0 = std::chrono::steady_clock::now();
+  CHECK(clipboard::detail::offer({"/bin/sh", "-c", "cat >/dev/null; sleep 5 &"}, "x"));
+  const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                      std::chrono::steady_clock::now() - t0)
+                      .count();
+  CHECK(ms < 1900);
 }
