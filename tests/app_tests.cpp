@@ -3485,6 +3485,70 @@ TEST_CASE("mouse: a click on a key hint is that key") {
   }
 }
 
+TEST_CASE("mouse: the filter dialog's rows, arrows and genres") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  app.view = View::Discover;
+  app.discover_cour.year = 2026;
+  DiscoverFilterOverlay& ov = app.discover_filters;
+  ov.visible = true;
+  ov.genres = {"Action", "Comedy", "Drama"};
+  ov.genres_fetched = true;
+  // Clicks the cell `dx` right of where the frame shows `text`.
+  const auto click_text = [&](const std::string& text, int dx = 0) {
+    CellBuffer buf;
+    draw(app, buf);
+    const std::size_t at = screen_text(buf).rfind(text);
+    REQUIRE(at != std::string::npos);
+    const int row = buf.width() + 1;
+    tick(app, click(static_cast<int>(at) % row + dx, static_cast<int>(at) / row));
+  };
+
+  // Genre is the row the dialog opens on: the arrows walk, a click on the
+  // genre takes it in and out.
+  click_text("[ ] Action", 10);  // the arrow after it.
+  CHECK(ov.genre_cursor == 1);
+  click_text("[ ] Comedy", -1);  // the one before.
+  CHECK(ov.genre_cursor == 0);
+  click_text("[ ] Action", 5);
+  CHECK(ov.draft.genres == std::vector<std::string>{"Action"});
+  click_text("[x] Action");
+  CHECK(ov.draft.genres.empty());
+
+  click_text("status");
+  CHECK(ov.row_cursor == 2);
+  CHECK_FALSE(ov.draft.status.has_value());  // picking a row leaves its value be.
+  click_text("status", 11);  // "status  any" and the arrow.
+  REQUIRE(ov.draft.status.has_value());
+  CHECK(*ov.draft.status == "RELEASING");
+  click_text("status", 7);  // the arrow before the value.
+  CHECK_FALSE(ov.draft.status.has_value());
+
+  // The wheel steps the picked row, wherever the pointer is.
+  click_text("year");
+  CHECK(ov.row_cursor == 1);
+  tick(app, wheel(true, 1, 5));
+  CHECK(ov.draft.year == std::optional<std::uint32_t>(2026));
+  tick(app, wheel(true, 1, 5));
+  CHECK(ov.draft.year == std::optional<std::uint32_t>(2025));
+  tick(app, wheel(false, 1, 5));
+  CHECK(ov.draft.year == std::optional<std::uint32_t>(2026));
+
+  click_hint(app, "c clear");
+  CHECK(ov.draft.empty());
+
+  // The screen behind the box, its bottom bar included, is out of reach.
+  tick(app, click(1, 5));
+  click_hint(app, "enter open");
+  CHECK(ov.visible);
+  CHECK(app.view == View::Discover);
+
+  tick(app, wheel(true, 1, 5));
+  click_hint(app, "enter apply");
+  CHECK_FALSE(ov.visible);
+  CHECK(app.discover.filters().year == std::optional<std::uint32_t>(2026));
+}
+
 TEST_CASE("character page: the Transfers tab works from it like the other tabs") {
   auto h = zoom_with_character();
   tick(h->app, Event{press(U'T')});
@@ -4390,6 +4454,94 @@ TEST_CASE("download picker: every other key and the mouse stop at it") {
   tick(h->app, Event{special_key(KeyEvent::Special::Escape)});
   CHECK_FALSE(picker.open);
   CHECK(h->app.view == View::Browse);
+}
+
+TEST_CASE("download picker: a click picks a format, a second one or the hint takes it") {
+  auto h = HistoryHarness::make();
+  App& app = h->app;
+  app.view = View::Browse;
+  app.pane = Pane::List;
+  DownloadPicker& picker = app.download_picker;
+  const auto open = [&]() {
+    picker = DownloadPicker{};
+    picker.open = true;
+    picker.draft = job_for("1");
+    picker.draft.title = "Enter the Dragon";
+    picker.offer = ladder_offer();
+  };
+  const auto at = [&](const std::string& text) {
+    CellBuffer buf;
+    draw(app, buf);
+    const std::size_t pos = screen_text(buf).rfind(text);
+    REQUIRE(pos != std::string::npos);
+    const int row = buf.width() + 1;
+    return std::pair<int, int>(static_cast<int>(pos) % row, static_cast<int>(pos) / row);
+  };
+
+  open();
+  const auto [x480, y480] = at("480p");
+  tick(app, click(x480, y480));
+  CHECK(picker.cursor == 2);
+  CHECK(app.downloads.jobs.empty());
+  const auto [x720, y720] = at("720p");
+  tick(app, click(x720, y720));  // another row: picked, not taken.
+  CHECK(picker.cursor == 1);
+  CHECK(app.downloads.jobs.empty());
+  tick(app, click(x720, y720));
+  CHECK_FALSE(picker.open);
+  REQUIRE(app.downloads.jobs.size() == 1);
+  CHECK(app.downloads.jobs.front().rung == Rung(720, 2000000));
+
+  // The wheel moves, and parts two clicks.
+  open();
+  tick(app, click(x480, y480));
+  tick(app, wheel(true, x480, y480));
+  CHECK(picker.cursor == 1);
+  tick(app, click(x480, y480));
+  CHECK(picker.open);
+  CHECK(picker.cursor == 2);
+
+  // A title that starts with a key's name is a title.
+  const auto [xt, yt] = at("Enter the Dragon");
+  tick(app, click(xt, yt));
+  CHECK(picker.open);
+
+  click_hint(app, "enter download");
+  CHECK_FALSE(picker.open);
+  REQUIRE(app.downloads.jobs.size() == 2);
+  CHECK(app.downloads.jobs.back().rung == Rung(480, 800000));
+
+  // A list longer than the box: the row picked is the one taken, though
+  // picking it moves the rows under the pointer.
+  open();
+  picker.offer.rows.clear();
+  for (std::uint32_t i = 1; i <= 30; ++i) {
+    OfferRow row;
+    row.rung = Rung(i * 10 + 1000);
+    row.height = i * 10 + 1000;
+    picker.offer.rows.push_back(row);
+  }
+  picker.cursor = 29;
+  const auto [xl, yl] = at("1280p");
+  tick(app, click(xl, yl));
+  CHECK(picker.cursor == 27);
+  tick(app, click(xl, yl));
+  CHECK_FALSE(picker.open);
+  REQUIRE(app.downloads.jobs.size() == 3);
+  CHECK(app.downloads.jobs.back().rung == Rung(1280));
+
+  // A job's own face: cancel and retry are hints like the rest.
+  open();
+  picker.job = app.downloads.jobs.front().id;
+  click_hint(app, "x cancel");
+  const DownloadJob* job = app.downloads.find(*picker.job);
+  REQUIRE(job != nullptr);
+  CHECK(job->state == DownloadJob::State::Cancelled);
+  app.tick_count += 10;
+  click_hint(app, "r retry");
+  job = app.downloads.find(*picker.job);
+  REQUIRE(job != nullptr);
+  CHECK(job->state == DownloadJob::State::Queued);
 }
 
 TEST_CASE("download picker: d over an episode that has a job opens that job") {

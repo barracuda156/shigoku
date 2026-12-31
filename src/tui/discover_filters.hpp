@@ -80,7 +80,22 @@ struct DiscoverFilterView {
   bool genres_failed = false;
 };
 
+[[nodiscard]] DiscoverFilterView view_of(const DiscoverFilterOverlay& overlay);
+
+// The row under the cursor shows its value between two arrows, "‹2026›"; the
+// Genre row has them on the line below, around the genre the picker is at.
 void draw_discover_filters(const DiscoverFilterView& view, const Rect& area, CellBuffer& buf);
+
+// What a press at (x, y) lands on, in the geometry the draw uses: a row, or
+// on the row under the cursor its arrows (the blank beside an arrow counts as
+// the arrow) and, for Genre, the genre between them.
+struct FilterHit {
+  enum class Part { Row, Prev, Next, Genre } part = Part::Row;
+  std::size_t row = 0;
+  friend bool operator==(const FilterHit&, const FilterHit&) = default;
+};
+[[nodiscard]] std::optional<FilterHit> discover_filter_at(const DiscoverFilterView& view,
+                                                          const Rect& area, int x, int y);
 
 // --- Pure editing helpers (app.cpp's on_key calls these; kept free so the
 // key-dispatch switch stays a thin table, and so they're unit-testable

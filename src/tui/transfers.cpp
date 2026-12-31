@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -214,6 +215,17 @@ constexpr int kPickerH = 16;
 constexpr int kPickerMinW = 40;
 constexpr int kPickerMinH = 8;
 
+constexpr int kPickerTop = 2;  // the box's first content row.
+
+// The box, or nullopt when the area only has room for the one-line strip.
+std::optional<Rect> picker_box(const Rect& area) {
+  const int bw = std::min(kPickerW, std::max(0, area.w - 4));
+  const int bh = std::min(kPickerH, std::max(0, area.h - 2));
+  if (bw < kPickerMinW || bh < kPickerMinH) return std::nullopt;
+  return Rect{area.x + std::max(0, (area.w - bw) / 2), area.y + std::max(0, (area.h - bh) / 2),
+              bw, bh};
+}
+
 void put_centered(CellBuffer& buf, const Rect& box, int row, const std::string& s, Rgb fg,
                   Style st = Style::None) {
   if (row < 0 || row >= box.h) return;
@@ -272,14 +284,12 @@ void draw_picker_job(const DownloadPicker& picker, const DownloadQueue& queue, i
   put_footer(buf, box, keys);
 }
 
-void draw_picker_offer(const DownloadPicker& picker, const Rect& box, CellBuffer& buf, int top) {
-  const DownloadJob& draft = picker.draft;
-  const std::vector<OfferRow>& rows = picker.offer.rows;
+struct Note {
+  std::string text;
+  Rgb fg;
+};
 
-  struct Note {
-    std::string text;
-    Rgb fg;
-  };
+std::vector<Note> offer_notes(const DownloadPicker& picker) {
   std::vector<Note> notes;
   if (std::string shape = offer_shape_note(picker.offer.shape); !shape.empty()) {
     notes.push_back(Note{std::move(shape), theme::fg3});
@@ -289,20 +299,39 @@ void draw_picker_offer(const DownloadPicker& picker, const Rect& box, CellBuffer
     add_part(text, "enter fetches it again");
     notes.push_back(Note{std::move(text), theme::warn});
   }
-  if (const std::string from = strip_controls(draft.provider_label); !from.empty()) {
+  if (const std::string from = strip_controls(picker.draft.provider_label); !from.empty()) {
     notes.push_back(Note{"from " + from, theme::fg3});
   }
+  return notes;
+}
 
-  // Rows, then a blank and the notes, then a blank above the footer.
-  const int footer_row = box.h - 2;
-  const int notes_h = notes.empty() ? 0 : static_cast<int>(notes.size()) + 1;
-  const std::size_t capacity =
-      static_cast<std::size_t>(std::max(1, footer_row - 1 - top - notes_h));
+// The offer rows the box shows: the first one, and how many fit.
+struct OfferWindow {
+  std::size_t first = 0;
+  std::size_t capacity = 1;
+};
+
+// Rows, then a blank and the notes, then a blank above the footer.
+OfferWindow offer_window(const DownloadPicker& picker, std::size_t notes, const Rect& box) {
+  const int notes_h = notes == 0 ? 0 : static_cast<int>(notes) + 1;
+  OfferWindow win;
+  win.capacity = static_cast<std::size_t>(std::max(1, box.h - 3 - kPickerTop - notes_h));
+  const std::size_t n = picker.offer.rows.size();
+  const std::size_t cur = n == 0 ? 0 : std::min(picker.cursor, n - 1);
+  win.first = cur >= win.capacity ? cur - win.capacity + 1 : 0;
+  return win;
+}
+
+void draw_picker_offer(const DownloadPicker& picker, const Rect& box, CellBuffer& buf) {
+  const DownloadJob& draft = picker.draft;
+  const std::vector<OfferRow>& rows = picker.offer.rows;
+  const std::vector<Note> notes = offer_notes(picker);
+  const auto [first, capacity] = offer_window(picker, notes.size(), box);
   const std::size_t cur = rows.empty() ? 0 : std::min(picker.cursor, rows.size() - 1);
-  const std::size_t first = cur >= capacity ? cur - capacity + 1 : 0;
+  const int footer_row = box.h - 2;
   const int text_w = std::max(0, box.w - 6);
 
-  int row = top;
+  int row = kPickerTop;
   for (std::size_t i = first; i < rows.size() && i < first + capacity; ++i, ++row) {
     const std::string text =
         truncate_to_cols(detail::offer_row_text(rows[i], draft.duration_secs), text_w);
@@ -676,9 +705,8 @@ void draw_download_picker(const DownloadPicker& picker, const DownloadQueue& que
                           int spinner_phase, const Rect& area, CellBuffer& buf) {
   if (!picker.open || area.empty()) return;
 
-  const int bw = std::min(kPickerW, std::max(0, area.w - 4));
-  const int bh = std::min(kPickerH, std::max(0, area.h - 2));
-  if (bw < kPickerMinW || bh < kPickerMinH) {
+  const std::optional<Rect> fit = picker_box(area);
+  if (!fit.has_value()) {
     const int row = area.h / 2;
     const Rect strip{area.x, area.y + row, area.w, 1};
     buf.fill(strip, theme::elevated);
@@ -687,9 +715,7 @@ void draw_download_picker(const DownloadPicker& picker, const DownloadQueue& que
                 theme::fg2, theme::elevated);
     return;
   }
-
-  const Rect box{area.x + std::max(0, (area.w - bw) / 2), area.y + std::max(0, (area.h - bh) / 2),
-                 bw, bh};
+  const Rect& box = *fit;
   buf.fill(box, theme::elevated);
 
   // The show's title is the part cut so the episode always shows.
@@ -699,27 +725,26 @@ void draw_download_picker(const DownloadPicker& picker, const DownloadQueue& que
   tail += "ep ";
   tail += strip_controls(draft.episode);
   if (draft.translation == Translation::Dub) add_part(tail, "dub");
-  const int title_w = bw - 4 - str_width(head) - str_width(tail);
+  const int title_w = box.w - 4 - str_width(head) - str_width(tail);
   put_centered(buf, box, 0, head + truncate_to_cols(strip_controls(draft.title), title_w) + tail,
                theme::hot, Style::Bold);
 
-  constexpr int kTop = 2;
   if (picker.job.has_value()) {
-    draw_picker_job(picker, queue, spinner_phase, box, buf, kTop);
+    draw_picker_job(picker, queue, spinner_phase, box, buf, kPickerTop);
     return;
   }
   if (picker.loading) {
-    put_left(buf, box, kTop, std::string("reading the stream ") + spinner_frame(spinner_phase),
+    put_left(buf, box, kPickerTop, std::string("reading the stream ") + spinner_frame(spinner_phase),
              theme::fg2);
     put_footer(buf, box, "esc close");
     return;
   }
   if (!picker.failed.empty()) {
-    put_wrapped(buf, box, kTop, box.h - 3, strip_controls(picker.failed), theme::warn);
+    put_wrapped(buf, box, kPickerTop, box.h - 3, strip_controls(picker.failed), theme::warn);
     put_footer(buf, box, "esc close");
     return;
   }
-  draw_picker_offer(picker, box, buf, kTop);
+  draw_picker_offer(picker, box, buf);
 }
 
 // --- detail -----------------------------------------------------------------
@@ -773,6 +798,21 @@ std::string job_status_text(const DownloadJob& job) {
 
 std::string offer_row_text(const OfferRow& row, std::uint32_t duration_secs) {
   return offer_row_line(row, duration_secs);
+}
+
+std::optional<std::size_t> offer_row_at(const DownloadPicker& picker, const Rect& area, int x,
+                                        int y) {
+  if (!picker.open || picker.job.has_value() || picker.loading || !picker.failed.empty()) {
+    return std::nullopt;
+  }
+  const std::optional<Rect> box = picker_box(area);
+  if (!box.has_value() || x <= box->x || x >= box->x + box->w - 1) return std::nullopt;
+  const int line = y - box->y - kPickerTop;
+  if (line < 0) return std::nullopt;
+  const OfferWindow win = offer_window(picker, offer_notes(picker).size(), *box);
+  const std::size_t row = win.first + static_cast<std::size_t>(line);
+  if (row >= win.first + win.capacity || row >= picker.offer.rows.size()) return std::nullopt;
+  return row;
 }
 
 std::optional<std::size_t> transfers_item_at(const App& app, int px, int py) {

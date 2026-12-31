@@ -697,10 +697,8 @@ void draw(const App& app, CellBuffer& buf) {
   // the connect modal above; the two never coincide (connect only opens from
   // Settings).
   if (app.discover_filters.visible) {
-    const DiscoverFilterOverlay& ov = app.discover_filters;
-    DiscoverFilterView view{&ov.draft,        ov.row_cursor,     ov.genre_cursor,
-                            &ov.genres,       ov.genres_loading, ov.genres_failed};
-    draw_discover_filters(view, Rect{0, 0, buf.width(), buf.height()}, buf);
+    draw_discover_filters(view_of(app.discover_filters), Rect{0, 0, buf.width(), buf.height()},
+                          buf);
   }
 
   // The download picker: the same captured, drawn-last shape.

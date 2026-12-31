@@ -188,6 +188,10 @@ matches or five pages have come back empty.
 | `Enter` | Apply and close |
 | `Esc` | Discard and close |
 
+With the mouse: click a row to pick it, then the `‹` `›` arrows around its
+value, or the scroll wheel, to change it. On the Genre row the arrows walk the
+genres, and a click on the genre between them toggles it.
+
 ## Calendar (key `C`)
 
 Shows upcoming episodes for the shows you are Watching or Planning, one
@@ -454,7 +458,7 @@ per picture size the source serves, such as `1920×1080 · ~1.3 GB`. Move with
 `j`/`k`, `Enter` queues the row, `Esc` leaves without downloading. The row
 that Settings → Downloads → *download quality* points at starts selected
 (`same as playback` follows *default quality*), so `d` then `Enter` fetches
-what the setting says.
+what the setting says. A click picks a row, a double-click queues it.
 
 - The size is an estimate — the bitrate the stream claims times the
   episode's length — and is left out when either is unknown or the claim is
@@ -947,6 +951,7 @@ A flat reference of everything above, grouped by context, for grepping.
 | `c` | Clear filters |
 | `Enter` | Apply |
 | `Esc` | Discard |
+| Click / wheel | Pick a row, step with `‹` `›`, toggle the genre between them / step the picked row |
 
 **Calendar**
 
@@ -971,7 +976,7 @@ A flat reference of everything above, grouped by context, for grepping.
 | Key | Action |
 |---|---|
 | `j`/`k`, `g`/`G` | Move / jump between the stream's sizes |
-| `Enter` | Queue the highlighted one |
+| `Enter`, double-click | Queue the highlighted one |
 | `x` / `r` | On an episode that already has a download: cancel or remove it / retry it |
 | `Esc` | Close |
 

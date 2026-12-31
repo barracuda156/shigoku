@@ -44,88 +44,116 @@ std::string status_display(std::string_view s) {
   return out;
 }
 
+// The box, or nullopt when the area only has room for the one-line strip.
+std::optional<Rect> box_in(const Rect& area) {
+  const int bw = std::min(kBoxW, std::max(0, area.w - 4));
+  const int bh = std::min(kBoxH, std::max(0, area.h - 2));
+  if (bw < kMinCols || bh < 10) return std::nullopt;
+  return Rect{area.x + std::max(0, (area.w - bw) / 2), area.y + std::max(0, (area.h - bh) / 2),
+              bw, bh};
+}
+
+int row_y(std::size_t idx) { return 2 + static_cast<int>(idx) * 2; }
+
+// Where a row's value starts, inside the box.
+int value_x(FilterRow r) { return 2 + str_width(row_label(r)) + 2; }
+
+std::string row_value(const DiscoverFilterView& view, FilterRow r) {
+  const DiscoverFilters& draft = *view.draft;
+  switch (r) {
+    case FilterRow::Genre: {
+      if (view.genres_loading) return "loading\xE2\x80\xA6";
+      if (view.genres_failed) return "can't reach the catalog";
+      if (draft.genres.empty()) return "any";
+      std::string value;
+      for (std::size_t g = 0; g < draft.genres.size(); ++g) {
+        if (g > 0) value += ", ";
+        value += draft.genres[g];
+      }
+      return value;
+    }
+    case FilterRow::Year:
+      return draft.year.has_value() ? std::to_string(*draft.year) : "any";
+    case FilterRow::Status:
+      return draft.status.has_value() ? status_display(*draft.status) : "any";
+    case FilterRow::MinScore:
+      return draft.min_score.has_value() ? (">" + std::to_string(*draft.min_score)) : "any";
+  }
+  return {};  // unreachable (closed enum).
+}
+
+// What the arrows of the row under the cursor stand around: `text` from
+// column x of line y inside the box, an arrow on either side of it.
+struct Stepper {
+  int x = 0;
+  int y = 0;
+  std::string text;
+  bool on = false;  // Genre: the picker's genre is in the draft.
+};
+
+std::optional<Stepper> stepper_of(const DiscoverFilterView& view, const Rect& box) {
+  const std::size_t row = std::min(view.row_cursor, kFilterRows.size() - 1);
+  const FilterRow r = kFilterRows[row];
+  Stepper s;
+  s.x = value_x(r);
+  s.y = row_y(row);
+  if (r == FilterRow::Genre) {
+    if (view.genres == nullptr || view.genres->empty()) return std::nullopt;
+    const std::string& genre = (*view.genres)[std::min(view.genre_cursor, view.genres->size() - 1)];
+    const std::vector<std::string>& picked = view.draft->genres;
+    s.on = std::find(picked.begin(), picked.end(), genre) != picked.end();
+    s.text = (s.on ? "[x] " : "[ ] ") + genre;
+    s.x = 4;
+    ++s.y;
+  } else {
+    s.text = row_value(view, r);
+  }
+  if (s.y >= box.h) return std::nullopt;
+  return s;
+}
+
 }  // namespace
+
+DiscoverFilterView view_of(const DiscoverFilterOverlay& overlay) {
+  return {&overlay.draft,  overlay.row_cursor,     overlay.genre_cursor,
+          &overlay.genres, overlay.genres_loading, overlay.genres_failed};
+}
 
 void draw_discover_filters(const DiscoverFilterView& view, const Rect& area, CellBuffer& buf) {
   if (area.w == 0 || area.h == 0 || view.draft == nullptr) return;
 
-  const int bw = std::min(kBoxW, std::max(0, area.w - 4));
-  const int bh = std::min(kBoxH, std::max(0, area.h - 2));
-  if (bw < kMinCols || bh < 10) {
+  const std::optional<Rect> box = box_in(area);
+  if (!box.has_value()) {
     const int row = area.h / 2;
     const Rect strip{area.x, area.y + row, area.w, 1};
     buf.fill(strip, theme::elevated);
     draw_centered(buf, area, row, "discover filters: esc to close", theme::fg2, theme::elevated);
     return;
   }
-
-  const Rect modal{area.x + std::max(0, (area.w - bw) / 2), area.y + std::max(0, (area.h - bh) / 2),
-                    bw, bh};
+  const Rect& modal = *box;
   buf.fill(modal, theme::elevated);
 
   draw_centered(buf, modal, 0, "Discover Filters", theme::hot, theme::elevated, Style::Bold);
 
-  const auto row_y = [](std::size_t idx) { return 2 + static_cast<int>(idx) * 2; };
-
   for (std::size_t i = 0; i < kFilterRows.size(); ++i) {
     const FilterRow r = kFilterRows[i];
     const bool active = i == view.row_cursor;
-    const Rgb label_col = active ? theme::focus : theme::fg2;
     const int y = row_y(i);
     if (y >= modal.h) break;
+    buf.put_str(modal.x + 2, modal.y + y, row_label(r), active ? theme::focus : theme::fg2,
+                theme::elevated, active ? Style::Bold : Style::None);
+    const int max_val_cols = std::max(0, modal.w - value_x(r) - 2);
+    buf.put_str(modal.x + value_x(r), modal.y + y,
+                truncate_to_cols(row_value(view, r), max_val_cols), theme::fg, theme::elevated);
+  }
 
-    std::string value;
-    switch (r) {
-      case FilterRow::Genre: {
-        if (view.genres_loading) {
-          value = "loading\xE2\x80\xA6";
-        } else if (view.genres_failed) {
-          value = "can't reach the catalog";
-        } else if (view.draft->genres.empty()) {
-          value = "any";
-        } else {
-          value.clear();
-          for (std::size_t g = 0; g < view.draft->genres.size(); ++g) {
-            if (g > 0) value += ", ";
-            value += view.draft->genres[g];
-          }
-        }
-        break;
-      }
-      case FilterRow::Year:
-        value = view.draft->year.has_value() ? std::to_string(*view.draft->year) : "any";
-        break;
-      case FilterRow::Status:
-        value = view.draft->status.has_value() ? status_display(*view.draft->status) : "any";
-        break;
-      case FilterRow::MinScore:
-        value = view.draft->min_score.has_value() ? (">" + std::to_string(*view.draft->min_score))
-                                                    : "any";
-        break;
-    }
-
-    int x = modal.x + 2;
-    x = buf.put_str(x, modal.y + y, row_label(r), label_col, theme::elevated,
-                    active ? Style::Bold : Style::None);
-    x = buf.put_str(x, modal.y + y, "  ", theme::fg2, theme::elevated);
-    const int max_val_cols = std::max(0, modal.w - (x - modal.x) - 2);
-    buf.put_str(x, modal.y + y, truncate_to_cols(value, max_val_cols), theme::fg, theme::elevated);
-
-    // Genre row grows a second line: the picker cursor over the fetched
-    // vocabulary, only while that row is active (keeps the other rows'
-    // positions stable when Genre isn't focused).
-    if (r == FilterRow::Genre && active && view.genres != nullptr && !view.genres->empty()) {
-      const int py = y + 1;
-      if (py < modal.h) {
-        const std::size_t gi = std::min(view.genre_cursor, view.genres->size() - 1);
-        const bool selected =
-            std::find(view.draft->genres.begin(), view.draft->genres.end(), (*view.genres)[gi]) !=
-            view.draft->genres.end();
-        const std::string marker = selected ? "[x] " : "[ ] ";
-        buf.put_str(modal.x + 4, modal.y + py, marker + (*view.genres)[gi],
-                    selected ? theme::fg : theme::fg2, theme::elevated);
-      }
-    }
+  if (const std::optional<Stepper> s = stepper_of(view, modal); s.has_value()) {
+    const int y = modal.y + s->y;
+    buf.put_str(modal.x + s->x - 1, y, "\xE2\x80\xB9", theme::focus, theme::elevated);
+    const bool genre = kFilterRows[view.row_cursor] == FilterRow::Genre;
+    const int x = buf.put_str(modal.x + s->x, y, s->text,
+                              genre && !s->on ? theme::fg2 : theme::fg, theme::elevated);
+    buf.put_str(x, y, "\xE2\x80\xBA", theme::focus, theme::elevated);
   }
 
   const int hint_y = modal.h - 2;
@@ -134,6 +162,30 @@ void draw_discover_filters(const DiscoverFilterView& view, const Rect& area, Cel
                theme::fg2, theme::elevated, Style::Italic);
   draw_centered(buf, modal, hint_y + 1, "enter apply \xC2\xB7 esc cancel", theme::fg2,
                theme::elevated, Style::Italic);
+}
+
+std::optional<FilterHit> discover_filter_at(const DiscoverFilterView& view, const Rect& area,
+                                            int x, int y) {
+  if (view.draft == nullptr) return std::nullopt;
+  const std::optional<Rect> box = box_in(area);
+  if (!box.has_value()) return std::nullopt;
+  const int bx = x - box->x;
+  const int by = y - box->y;
+  if (bx < 0 || bx >= box->w || by < 0 || by >= box->h - 2) return std::nullopt;
+
+  if (const std::optional<Stepper> s = stepper_of(view, *box); s.has_value() && by == s->y) {
+    const int end = s->x + str_width(s->text);
+    if (bx == s->x - 1 || bx == s->x - 2) return FilterHit{FilterHit::Part::Prev, view.row_cursor};
+    if (bx == end || bx == end + 1) return FilterHit{FilterHit::Part::Next, view.row_cursor};
+    if (kFilterRows[view.row_cursor] == FilterRow::Genre) {
+      if (bx < s->x || bx > end) return std::nullopt;
+      return FilterHit{FilterHit::Part::Genre, view.row_cursor};
+    }
+  }
+  for (std::size_t i = 0; i < kFilterRows.size(); ++i) {
+    if (by == row_y(i)) return FilterHit{FilterHit::Part::Row, i};
+  }
+  return std::nullopt;
 }
 
 void cycle_year(std::optional<std::uint32_t>& year, std::int64_t delta,

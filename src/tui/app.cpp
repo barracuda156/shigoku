@@ -3480,6 +3480,59 @@ std::u32string row_text(const App& app, int y) {
   return text;
 }
 
+// A press or a notch while a dialog is open, off its hints.
+//
+// Filters: a press picks a row, the arrows around its value step it, the
+// genre between them goes in or out; the wheel steps the picked row's value.
+// Download: a press picks a format, a second one on the same cell takes it;
+// the wheel moves. Connect has nothing but its hints.
+void on_dialog_mouse(App& app, const MouseEvent& m, bool wheel) {
+  const Rect screen{0, 0, static_cast<int>(app.win.cols), static_cast<int>(app.win.rows)};
+  const bool up = m.kind == MouseEvent::Kind::WheelUp;
+  KeyEvent k;
+  if (app.connect.has_value()) return;
+
+  if (app.discover_filters.visible) {
+    if (wheel) {
+      k.codepoint = up ? U'h' : U'l';
+      on_key(app, k);
+      return;
+    }
+    const auto hit = discover_filter_at(view_of(app.discover_filters), screen, m.x, m.y);
+    if (!hit.has_value()) return;
+    switch (hit->part) {
+      case FilterHit::Part::Row: app.discover_filters.row_cursor = hit->row; return;
+      case FilterHit::Part::Prev: k.codepoint = U'h'; break;
+      case FilterHit::Part::Next: k.codepoint = U'l'; break;
+      case FilterHit::Part::Genre: k.codepoint = U' '; break;
+    }
+    on_key(app, k);
+    return;
+  }
+
+  const bool dbl = !wheel && app.last_click_tick != 0 &&
+                   app.tick_count + 1 - app.last_click_tick <= kDoubleClickTicks &&
+                   m.x == app.last_click_x && m.y == app.last_click_y;
+  app.last_click_tick = 0;
+  if (wheel) {
+    k.special = up ? KeyEvent::Special::Up : KeyEvent::Special::Down;
+    on_key(app, k);
+    return;
+  }
+  const auto row = detail::offer_row_at(app.download_picker, screen, m.x, m.y);
+  if (!row.has_value()) return;
+  // Not re-read on the second press: picking a row may scroll the list.
+  if (dbl) {
+    k.special = KeyEvent::Special::Enter;
+    on_key(app, k);
+    return;
+  }
+  app.download_picker.cursor = *row;
+  app.last_click_tick = app.tick_count + 1;
+  app.last_click_x = m.x;
+  app.last_click_y = m.y;
+}
+
 void on_mouse(App& app, const MouseEvent& m) {
   const bool wheel = m.kind == MouseEvent::Kind::WheelUp ||
                      m.kind == MouseEvent::Kind::WheelDown;
@@ -3524,12 +3577,15 @@ void on_mouse(App& app, const MouseEvent& m) {
     }
   }
 
-  // Gate order mirrors on_key. A dialog swallows everything but its
-  // hints; an armed delete-confirm reads a click as the
+  // Gate order mirrors on_key. The dialogs take every press and notch, on
+  // their own rows or nowhere; an armed delete-confirm reads a click as the
   // "anything else cancels" arm (DESIGN §6.5); the armed search bar owns
   // input (P32 ledger: mouse inert while `/` is live); the degraded frame
   // (04 §8) renders no content to hit.
-  if (dialog_open(app)) return;
+  if (dialog_open(app)) {
+    on_dialog_mouse(app, m, wheel);
+    return;
+  }
   if (app.confirm_delete.has_value()) {
     app.confirm_delete = std::nullopt;
     return;

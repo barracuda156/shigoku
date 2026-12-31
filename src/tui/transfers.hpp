@@ -255,6 +255,11 @@ namespace detail {
 // One picker row, in offer_row_line's words (offer.hpp): "1920×1080 ·
 // ~1.3 GB · avc1.64001f,mp4a.40.2 · audio: Native".
 [[nodiscard]] std::string offer_row_text(const OfferRow& row, std::uint32_t duration_secs);
+
+// The offer row a press at (x, y) lands on, in draw_download_picker's
+// geometry; nullopt off the rows and on the picker's other faces.
+[[nodiscard]] std::optional<std::size_t> offer_row_at(const DownloadPicker& picker,
+                                                      const Rect& area, int x, int y);
 }  // namespace detail
 
 }  // namespace shigoku::tui
