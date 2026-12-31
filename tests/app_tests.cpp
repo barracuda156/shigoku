@@ -3364,11 +3364,6 @@ TEST_CASE("mouse: the hints naming Esc are the way back too") {
     click_hint(app, "space/esc back");
     CHECK(app.view == View::Browse);
 
-    // The other hints on the line stay text.
-    app.view = View::Detail;
-    click_hint(app, "enter play");
-    CHECK(app.view == View::Detail);
-    CHECK_FALSE(app.play.active);
   }
   SUBCASE("preview pane") {
     auto h = zoom_with_cast();
@@ -3383,14 +3378,110 @@ TEST_CASE("mouse: the hints naming Esc are the way back too") {
     app.view = View::Discover;
     tick(app, Event{press(U'f')});
     REQUIRE(app.discover_filters.visible);
-    click_hint(app, "enter apply");  // swallowed, like the rest of the box.
-    CHECK(app.discover_filters.visible);
     click_hint(app, "esc cancel");
     CHECK_FALSE(app.discover_filters.visible);
 
     app.download_picker.open = true;
     click_hint(app, "esc close");
     CHECK_FALSE(app.download_picker.open);
+  }
+}
+
+TEST_CASE("mouse: a click on a key hint is that key") {
+  SUBCASE("show page") {
+    auto h = zoom_with_cast();
+    App& app = h->app;
+    app.win = WinSize{120, 24, 0, 0};
+    click_hint(app, "tab grid");
+    CHECK_FALSE(app.char_recs.focused);
+    CHECK(app.char_recs.visible);
+    click_hint(app, "c hide");
+    CHECK_FALSE(app.char_recs.visible);
+  }
+  SUBCASE("History: single keys act; groups, quitting and deleting do not") {
+    auto h = HistoryHarness::make();
+    h->add(1, "One", 12);
+    h->reload();
+    App& app = h->app;
+    app.win = WinSize{170, 24, 0, 0};
+    REQUIRE(app.history.selected() != nullptr);
+    for (const char* inert : {"jk move", "p/x/c/w/P status", "X delete", "r/u reset", "q quit"}) {
+      click_hint(app, inert);
+      CHECK_FALSE(app.quit);
+      CHECK_FALSE(app.confirm_delete.has_value());
+      CHECK(app.view == View::History);
+      CHECK(app.pane == Pane::List);
+    }
+    click_hint(app, "f status");
+    CHECK(app.history.status_filter == ListStatus::Watching);
+    click_hint(app, "f status");  // the line did not change: a click like any other.
+    CHECK(app.history.status_filter == ListStatus::Planning);
+    app.history.clear_status_filter();
+    REQUIRE(app.history.selected() != nullptr);
+
+    // The prompt it opens takes Enter and Esc from the line, not letters.
+    click_hint(app, "s score");
+    REQUIRE(app.bar == BarMode::Score);
+    tick(app, Event{press(U'8')});
+    CellBuffer buf;
+    draw(app, buf);
+    REQUIRE(buf.at(2, 23).glyph == U's');
+    tick(app, click(2, 23));
+    CHECK(app.score_input == "8");
+    click_hint(app, "enter save");
+    CHECK(app.bar == BarMode::Idle);
+    REQUIRE(app.history.selected() != nullptr);
+    CHECK(app.history.selected()->user_score == std::optional<std::uint32_t>(80));
+
+    // An armed delete is not confirmed by a click, on its own hint or off it.
+    tick(app, Event{press(U'X')});
+    REQUIRE(app.confirm_delete.has_value());
+    click_hint(app, "y confirm");
+    CHECK_FALSE(app.confirm_delete.has_value());
+    CHECK(app.history.count() == 1);
+  }
+  SUBCASE("typed text is not a hint") {
+    auto h = HistoryHarness::make();
+    App& app = h->app;
+    app.view = View::Browse;
+    app.bar = BarMode::Search;
+    app.search_query = "c cast";
+    click_hint(app, "c cast");
+    CHECK(app.search_query == "c cast");
+    CHECK(app.bar == BarMode::Search);
+  }
+  SUBCASE("the second press of a double-click is not a new choice") {
+    auto h = zoom_with_cast();
+    App& app = h->app;
+    app.win = WinSize{120, 24, 0, 0};
+    app.char_recs.focused = false;
+    CellBuffer buf;
+    draw(app, buf);
+    const std::size_t at = screen_text(buf).rfind("c hide");
+    REQUIRE(at != std::string::npos);
+    const int x = static_cast<int>(at % 121);
+    const Event there = click(x, 23);
+    tick(app, there);
+    REQUIRE_FALSE(app.char_recs.visible);
+    draw(app, buf);
+    REQUIRE_FALSE(hint_key_at(buf, x, 23).empty());  // another hint took its place.
+    const std::string line = screen_text(buf);
+    tick(app, there);
+    draw(app, buf);
+    CHECK(screen_text(buf) == line);
+    CHECK(app.view == View::Detail);
+    CHECK_FALSE(app.char_recs.visible);
+  }
+  SUBCASE("connect") {
+    auto h = HistoryHarness::make();
+    App& app = h->app;
+    App::ConnectSession session;
+    session.url = "https://example.invalid/authorize";
+    session.cancel = []() {};
+    app.connect = std::move(session);
+    click_hint(app, "copy link");
+    REQUIRE(app.connect.has_value());
+    CHECK(app.connect->copied);
   }
 }
 

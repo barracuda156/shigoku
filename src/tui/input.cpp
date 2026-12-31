@@ -420,4 +420,28 @@ bool InputDecoder::esc_pending() const {
          static_cast<unsigned char>(pending_[0]) == 0x1b;
 }
 
+std::optional<KeyEvent> key_named(std::u32string_view word) {
+  KeyEvent k;
+  if (word.size() == 1) {
+    if (word[0] <= U' ' || word[0] > U'~') return std::nullopt;
+    k.codepoint = word[0];
+    return k;
+  }
+  if (const std::size_t slash = word.rfind(U'/'); slash != std::u32string_view::npos) {
+    word.remove_prefix(slash + 1);
+  }
+  if (word == U"enter" || word == U"Enter") {
+    k.special = KeyEvent::Special::Enter;
+  } else if (word == U"esc" || word == U"Esc") {
+    k.special = KeyEvent::Special::Escape;
+  } else if (word == U"tab" || word == U"Tab") {
+    k.special = KeyEvent::Special::Tab;
+  } else if (word == U"space" || word == U"Space") {
+    k.codepoint = U' ';
+  } else {
+    return std::nullopt;
+  }
+  return k;
+}
+
 }  // namespace shigoku::tui

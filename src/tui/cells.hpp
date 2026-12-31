@@ -167,10 +167,17 @@ class CellBuffer {
   mutable bool screen_stale_ = false;
 };
 
-// Whether column x of row y in a drawn frame sits on a key hint that names
-// Esc: "esc cancel", "space/esc back", "connect: esc to stop waiting". Hints
-// are set apart by " Â· " and by a change of background (a dialog's edge); the
-// blank cells around one are not part of it.
-[[nodiscard]] bool esc_hint_at(const CellBuffer& buf, int x, int y);
+// What parts the key hints of a line: a middle dot ("jk move · esc back"),
+// or two blanks and more ("/ search  Enter open").
+enum class HintGap { Dot, Blanks };
+
+// The key named by the hint that column x of row y in a drawn frame sits on:
+// the first word of the hint, as written ("enter", "~", "hjkl"). "esc" when
+// any of its words names Esc, alone or beside another key: "space/esc back",
+// "connect: esc to stop waiting". Empty off the hints, on the blank cells
+// around one, and on a word with nothing after it. A change of background
+// (a dialog's edge) ends a hint like a gap does; a leading mark is skipped.
+[[nodiscard]] std::u32string hint_key_at(const CellBuffer& buf, int x, int y,
+                                         HintGap gap = HintGap::Dot);
 
 }  // namespace shigoku::tui

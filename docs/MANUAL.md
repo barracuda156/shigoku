@@ -58,6 +58,10 @@ works exactly the same otherwise.
   whatever is open. If your terminal keeps the right button for its own
   menu, click the `esc` hint itself (`space/esc back` in the bottom bar,
   `esc cancel` in a dialog).
+  The other hints there are buttons too when they name one key: `enter play`,
+  `c cast`, `d download`. Those that name several (`hjkl grid`,
+  `p/x/c/w/P status`) are not, and neither are quitting and deleting, which
+  stay on the keyboard.
   This degrades gracefully — it works even on terminals that only report
   plain button presses, not just modern ones.
 - **`Ctrl-C`** quits immediately from anywhere, without the save-on-quit
@@ -761,7 +765,8 @@ nhentai have none.
 | `A` / `S` | Connect AniList / push this title's progress to AniList now |
 | `q` | Quit |
 
-Clicks and the wheel work as in `shigoku`, right click included.
+Clicks and the wheel work as in `shigoku`, right click included; the hints
+are in the top bar here.
 Reading a chapter to its last
 page marks it read; closing the viewer earlier remembers the page, and the
 chapter opens there next time. Once AniList is connected (the same account
@@ -891,6 +896,7 @@ A flat reference of everything above, grouped by context, for grepping.
 | Arrow keys | Alias `h`/`j`/`k`/`l` everywhere outside a text box |
 | Mouse click / double-click / wheel | Select / activate (`Enter`) / arrow-step |
 | Right click, or a click on an `esc` hint | Same as `Esc` |
+| Click on another key hint | Same as that key; not for hints naming several keys, `q` or a delete |
 
 **Browse**
 

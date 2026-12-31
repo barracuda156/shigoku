@@ -15,6 +15,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -53,5 +54,10 @@ class InputDecoder {
   //       without emitting.
   int decode_one(std::vector<Event>& out);
 };
+
+// The key press a hint's word stands for: "enter", "Tab", "~". Of a pair
+// ending in a named key, that one ("l/enter"). nullopt for a word that is no
+// single key: "hjkl", "r/u", prose.
+[[nodiscard]] std::optional<KeyEvent> key_named(std::u32string_view word);
 
 }  // namespace shigoku::tui

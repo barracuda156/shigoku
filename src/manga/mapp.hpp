@@ -285,6 +285,10 @@ struct MgApp {
   std::uint64_t last_click_tick = 0;
   int last_click_x = -1;
   int last_click_y = -1;
+  // tick+1 at the last click on a key hint that put other text in the hint's
+  // place (0 = none), at the cell above: a second press there within the
+  // window is the tail of a double-click.
+  std::uint64_t hint_click_tick = 0;
 
   // Detail cover (the anime cover state machine reused verbatim; keys on
   // cover_key).

@@ -796,6 +796,10 @@ struct App {
   TickCount last_click_tick = 0;
   int last_click_x = -1;
   int last_click_y = -1;
+  // tick_count+1 at the last click on a key hint that put other text in the
+  // hint's place (0 = none); its cell is the one above. A second press there
+  // within the window is the tail of a double-click, not a new choice.
+  TickCount hint_click_tick = 0;
 
   // --- debug echo (P6 DoD: keys echo into a debug line) ---
   std::string last_key_debug;

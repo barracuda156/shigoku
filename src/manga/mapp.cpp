@@ -1499,22 +1499,74 @@ void draw_connect_overlay(const MgApp& app, CellBuffer& buf) {
   tui::draw_connect(view, Rect{0, 0, buf.width(), buf.height()}, buf);
 }
 
-void on_mouse(MgApp& app, const MouseEvent& m) {
-  // A right press is Esc wherever the pointer sits; so is a left one on the
-  // connect overlay's Esc hint, the overlay's only control.
-  const bool press = m.kind == MouseEvent::Kind::Press;
-  bool esc = press && m.button == MouseEvent::Button::Right;
-  if (!esc && press && m.button == MouseEvent::Button::Left && app.connect.has_value()) {
-    CellBuffer frame(app.win.cols, app.win.rows);
+void draw_top_bar(const MgApp& app, CellBuffer& buf);
+void draw_bottom(const MgApp& app, CellBuffer& buf);
+
+// The rows that carry key hints, drawn alone: the connect overlay when it is
+// up, else the two bars.
+CellBuffer hint_frame(const MgApp& app) {
+  CellBuffer frame(app.win.cols, app.win.rows);
+  if (app.connect.has_value()) {
     draw_connect_overlay(app, frame);
-    esc = tui::esc_hint_at(frame, m.x, m.y);
+  } else {
+    draw_top_bar(app, frame);
+    draw_bottom(app, frame);
   }
-  if (esc) {
+  return frame;
+}
+
+std::u32string hint_row_text(const MgApp& app, int y) {
+  const CellBuffer frame = hint_frame(app);
+  std::u32string text;
+  if (y < 0 || y >= frame.height()) return text;
+  for (int x = 0; x < frame.width(); ++x) text.push_back(frame.at(x, y).glyph);
+  return text;
+}
+
+// The key a left click at (x, y) presses: the one named by the hint drawn
+// there. Quitting takes the keyboard, and so does the search prompt.
+std::optional<KeyEvent> clicked_hint(const MgApp& app, int x, int y) {
+  if (app.prompt_open) return std::nullopt;
+  const bool dialog = app.connect.has_value();
+  const bool bottom = y == static_cast<int>(app.win.rows) - 1;
+  if (!dialog && y != 0 && !bottom) return std::nullopt;
+  const std::optional<KeyEvent> k = tui::key_named(
+      tui::hint_key_at(hint_frame(app), x, y, dialog ? tui::HintGap::Dot : tui::HintGap::Blanks));
+  if (!k.has_value() || k->codepoint == U'q') return std::nullopt;
+  // The bottom bar is a status line; its one hint is the account's.
+  if (!dialog && bottom && k->codepoint != U'A') return std::nullopt;
+  return k;
+}
+
+void on_mouse(MgApp& app, const MouseEvent& m) {
+  // A right press is Esc wherever the pointer sits; a left one on a key hint
+  // is that key.
+  const bool press = m.kind == MouseEvent::Kind::Press;
+  if (press && m.button == MouseEvent::Button::Right) {
     app.last_click_tick = 0;
     KeyEvent k;
     k.special = KeyEvent::Special::Escape;
     on_key(app, k);
     return;
+  }
+  if (press && m.button == MouseEvent::Button::Left) {
+    const std::optional<KeyEvent> hint = clicked_hint(app, m.x, m.y);
+    const bool tail = app.hint_click_tick != 0 &&
+                      app.tick_count + 1 - app.hint_click_tick <= kDoubleClickTicks &&
+                      m.x == app.last_click_x && m.y == app.last_click_y;
+    app.hint_click_tick = 0;
+    if (tail && !(hint.has_value() && hint->special == KeyEvent::Special::Escape)) return;
+    if (hint.has_value()) {
+      app.last_click_tick = 0;
+      const std::u32string before = hint_row_text(app, m.y);
+      on_key(app, *hint);
+      if (hint_row_text(app, m.y) != before) {
+        app.hint_click_tick = app.tick_count + 1;
+        app.last_click_x = m.x;
+        app.last_click_y = m.y;
+      }
+      return;
+    }
   }
   if (app.connect.has_value()) return;  // captured, same as the key path.
   switch (m.kind) {

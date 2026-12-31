@@ -296,18 +296,18 @@ TEST_CASE("see-through base: its cells emit no background, every other one still
   CHECK(back.find(base_sgr) != std::string::npos);
 }
 
-TEST_CASE("esc_hint_at: the hint naming Esc answers, its neighbours and the blanks do not") {
-  CellBuffer buf(60, 3);
+TEST_CASE("hint_key_at: a hint gives its key, the dots and the blanks around it nothing") {
+  CellBuffer buf(60, 4);
   buf.put_str(2, 0, "jk move \xC2\xB7 space/esc back \xC2\xB7 enter play", theme::fg3, theme::bg);
-  CHECK_FALSE(esc_hint_at(buf, 3, 0));   // jk move.
-  CHECK_FALSE(esc_hint_at(buf, 10, 0));  // the dot.
-  CHECK_FALSE(esc_hint_at(buf, 11, 0));  // the blank before the hint.
-  CHECK(esc_hint_at(buf, 12, 0));        // its first cell...
-  CHECK(esc_hint_at(buf, 21, 0));        // ...the gap inside it...
-  CHECK(esc_hint_at(buf, 25, 0));        // ...and its last.
-  CHECK_FALSE(esc_hint_at(buf, 26, 0));
-  CHECK_FALSE(esc_hint_at(buf, 30, 0));  // enter play.
-  CHECK_FALSE(esc_hint_at(buf, 55, 0));  // past the line.
+  CHECK(hint_key_at(buf, 3, 0) == U"jk");
+  CHECK(hint_key_at(buf, 10, 0).empty());  // the dot.
+  CHECK(hint_key_at(buf, 11, 0).empty());  // the blank before the hint.
+  CHECK(hint_key_at(buf, 12, 0) == U"esc");  // its first cell...
+  CHECK(hint_key_at(buf, 21, 0) == U"esc");  // ...the gap inside it...
+  CHECK(hint_key_at(buf, 25, 0) == U"esc");  // ...and its last.
+  CHECK(hint_key_at(buf, 26, 0).empty());
+  CHECK(hint_key_at(buf, 30, 0) == U"enter");
+  CHECK(hint_key_at(buf, 55, 0).empty());  // past the line.
 
   // A dialog's edge ends the hint: what the row carries outside it is not
   // read as part of the line, nor is the box's own padding.
@@ -315,17 +315,41 @@ TEST_CASE("esc_hint_at: the hint naming Esc answers, its neighbours and the blan
   buf.fill(Rect{5, 1, 30, 1}, theme::elevated);
   buf.put_str(10, 1, "esc", theme::focus, theme::elevated, Style::Bold);
   buf.put_str(13, 1, "  stop waiting", theme::fg2, theme::elevated);
-  CHECK(esc_hint_at(buf, 11, 1));
-  CHECK(esc_hint_at(buf, 26, 1));        // the action's last cell.
-  CHECK_FALSE(esc_hint_at(buf, 6, 1));
-  CHECK_FALSE(esc_hint_at(buf, 30, 1));
-  CHECK_FALSE(esc_hint_at(buf, 40, 1));  // outside the box.
+  CHECK(hint_key_at(buf, 11, 1) == U"esc");
+  CHECK(hint_key_at(buf, 26, 1) == U"esc");  // the action's last cell.
+  CHECK(hint_key_at(buf, 6, 1).empty());
+  CHECK(hint_key_at(buf, 30, 1).empty());
+  CHECK(hint_key_at(buf, 40, 1).empty());  // outside the box.
 
-  // Words that merely contain the letters do not count.
-  buf.put_str(0, 2, "rescan \xC2\xB7 escape \xC2\xB7 desc", theme::fg, theme::bg);
-  for (int x = 0; x < 30; ++x) CHECK_FALSE(esc_hint_at(buf, x, 2));
+  // Words that merely contain the letters do not count, and a word alone is
+  // no hint.
+  buf.put_str(0, 2, "rescan \xC2\xB7 escape \xC2\xB7 desc \xC2\xB7 d", theme::fg, theme::bg);
+  for (int x = 0; x < 30; ++x) CHECK(hint_key_at(buf, x, 2).empty());
 
-  CHECK_FALSE(esc_hint_at(buf, -1, 0));
-  CHECK_FALSE(esc_hint_at(buf, 60, 0));
-  CHECK_FALSE(esc_hint_at(buf, 0, 3));
+  // The bar's own mark in front is not the key.
+  buf.put_str(0, 3, "\xE2\x96\x8C  / find anime", theme::fg, theme::bg);
+  CHECK(hint_key_at(buf, 5, 3) == U"/");
+
+  // A checkbox is no mark: its bracket is not a key.
+  buf.put_str(30, 3, "\xE2\x80\xB9[ ] Action\xE2\x80\xBA", theme::fg, theme::elevated);
+  for (int x = 30; x < 42; ++x) CHECK(hint_key_at(buf, x, 3) != U"]");
+
+  CHECK(hint_key_at(buf, -1, 0).empty());
+  CHECK(hint_key_at(buf, 60, 0).empty());
+  CHECK(hint_key_at(buf, 0, 4).empty());
+}
+
+TEST_CASE("hint_key_at: hints parted by two blanks") {
+  CellBuffer buf(60, 1);
+  buf.put_str(1, 0, "name   / search  1-4 feeds  Enter open", theme::fg3, theme::bg);
+  const auto at = [&](int x) { return hint_key_at(buf, x, 0, HintGap::Blanks); };
+  CHECK(at(2).empty());  // a word alone.
+  CHECK(at(5).empty());  // a blank of the gap.
+  CHECK(at(8) == U"/");
+  CHECK(at(9) == U"/");  // the single blank inside the hint.
+  CHECK(at(15) == U"/");
+  CHECK(at(16).empty());
+  CHECK(at(17).empty());
+  CHECK(at(18) == U"1-4");
+  CHECK(at(30) == U"Enter");
 }

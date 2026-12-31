@@ -364,3 +364,28 @@ TEST_CASE("lone Esc still resolves via flush_pending, not the string arm") {
   REQUIRE(out.size() == 1);
   CHECK(std::get<KeyEvent>(out[0]).special == S::Escape);
 }
+
+TEST_CASE("key_named: the single keys a hint can name, and nothing else") {
+  using S = KeyEvent::Special;
+  const auto special = [](std::u32string_view word) {
+    const auto k = key_named(word);
+    return k.has_value() ? k->special : S::None;
+  };
+  CHECK(special(U"enter") == S::Enter);
+  CHECK(special(U"Enter") == S::Enter);
+  CHECK(special(U"l/enter") == S::Enter);
+  CHECK(special(U"esc") == S::Escape);
+  CHECK(special(U"tab") == S::Tab);
+  REQUIRE(key_named(U"space").has_value());
+  CHECK(key_named(U"space")->codepoint == U' ');
+  for (const char32_t c : {U'c', U'P', U'~', U'/', U'7'}) {
+    const auto k = key_named(std::u32string_view(&c, 1));
+    REQUIRE(k.has_value());
+    CHECK(k->codepoint == c);
+    CHECK(k->special == S::None);
+  }
+  for (const std::u32string_view word :
+       {U"", U" ", U"hjkl", U"jk", U"r/u", U"p/x/c/w/P", U"1-4", U"no", U"\u00B7", U"entering"}) {
+    CHECK_FALSE(key_named(word).has_value());
+  }
+}

@@ -341,41 +341,43 @@ void CellBuffer::flush(CellBuffer& prev, std::string& out,
   screen_stale_ = false;
 }
 
-bool esc_hint_at(const CellBuffer& buf, int x, int y) {
-  if (x < 0 || y < 0 || x >= buf.width() || y >= buf.height()) return false;
+std::u32string hint_key_at(const CellBuffer& buf, int x, int y, HintGap gap) {
+  if (x < 0 || y < 0 || x >= buf.width() || y >= buf.height()) return {};
   const Rgb bg = buf.at(x, y).bg;
-  const auto in_hint = [&](int cx) {
-    const Cell& c = buf.at(cx, y);
-    return c.bg == bg && c.glyph != U'\u00B7';
-  };
-  if (!in_hint(x)) return false;
-  int first = x;
-  int last = x;
-  while (first > 0 && in_hint(first - 1)) --first;
-  while (last + 1 < buf.width() && in_hint(last + 1)) ++last;
-
   const auto blank = [&](int cx) {
     const Cell& c = buf.at(cx, y);
     return !c.continuation && (c.glyph == U' ' || c.glyph == 0);
   };
+  const auto in_hint = [&](int cx) {
+    if (buf.at(cx, y).bg != bg) return false;
+    if (gap == HintGap::Dot) return buf.at(cx, y).glyph != U'\u00B7';
+    return !blank(cx) ||
+           (cx > 0 && !blank(cx - 1) && cx + 1 < buf.width() && !blank(cx + 1));
+  };
+  if (!in_hint(x)) return {};
+  int first = x;
+  int last = x;
+  while (first > 0 && in_hint(first - 1)) --first;
+  while (last + 1 < buf.width() && in_hint(last + 1)) ++last;
   while (first < last && blank(first)) ++first;
   while (last > first && blank(last)) --last;
-  if (x < first || x > last) return false;
+  if (x < first || x > last) return {};
 
-  // A key name stands alone or beside another key ("space/esc").
-  std::u32string word;
-  const auto names_esc = [&]() {
-    return word == U"esc" || (word.size() > 4 && word.substr(word.size() - 4) == U"/esc");
-  };
+  std::vector<std::u32string> words(1);
   for (int cx = first; cx <= last; ++cx) {
-    if (blank(cx)) {
-      if (names_esc()) return true;
-      word.clear();
-    } else {
-      word.push_back(buf.at(cx, y).glyph);
+    if (!blank(cx)) {
+      words.back().push_back(buf.at(cx, y).glyph);
+    } else if (!words.back().empty()) {
+      words.emplace_back();
     }
   }
-  return names_esc();
+  if (words.back().empty()) words.pop_back();
+  for (const std::u32string& word : words) {
+    if (word == U"esc" || word.ends_with(U"/esc")) return U"esc";
+  }
+  std::size_t key = 0;
+  while (key < words.size() && words[key].size() == 1 && words[key].front() > U'~') ++key;
+  return key + 1 < words.size() ? words[key] : std::u32string{};
 }
 
 }  // namespace shigoku::tui

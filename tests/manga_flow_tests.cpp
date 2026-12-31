@@ -1466,7 +1466,7 @@ TEST_CASE("mouse: a right click is Esc; the connect overlay's Esc hint is a butt
   for (int y = 0; y < buf.height(); ++y) {
     for (int x = 0; x + 2 < buf.width(); ++x) {
       if (buf.at(x, y).glyph == U'e' && buf.at(x + 1, y).glyph == U's' &&
-          buf.at(x + 2, y).glyph == U'c' && tui::esc_hint_at(buf, x, y)) {
+          buf.at(x + 2, y).glyph == U'c' && tui::hint_key_at(buf, x, y) == U"esc") {
         hx = x;
         hy = y;
       }
@@ -1478,6 +1478,50 @@ TEST_CASE("mouse: a right click is Esc; the connect overlay's Esc hint is a butt
   tick(app, press_at(MouseEvent::Button::Left, hx, hy));
   CHECK_FALSE(app.connect.has_value());
   CHECK(canceled == 2);
+}
+
+TEST_CASE("mouse: the top bar's hints are their keys") {
+  MgApp& app = fresh_app();
+  app.win = tui::WinSize{160, 30, 0, 0};
+  app.library.push_back(LibraryEntry{"md", manga_row("lib", "Shelved")});
+  const auto click_text = [&](const std::u32string& text, int row) {
+    tui::CellBuffer buf;
+    draw(app, buf);
+    std::u32string line;
+    for (int x = 0; x < buf.width(); ++x) line.push_back(buf.at(x, row).glyph);
+    const std::size_t at = line.find(text);
+    REQUIRE(at != std::u32string::npos);
+    tick(app, MgEvent{MouseEvent{MouseEvent::Kind::Press, MouseEvent::Button::Left,
+                                 static_cast<int>(at), row}});
+  };
+  app.view = MgView::Search;
+  click_text(U"q quit", 0);
+  CHECK_FALSE(app.quit);
+  click_text(U"1-4 feeds", 0);
+  CHECK_FALSE(app.feed.has_value());
+  click_text(U"shigoku-manga", 0);
+  CHECK(app.view == MgView::Search);
+
+  click_text(U"L library", 0);
+  CHECK(app.view == MgView::Library);
+  app.tick_count += 10;
+  click_text(U"L search", 0);
+  CHECK(app.view == MgView::Search);
+  app.tick_count += 10;
+
+  // The status line is no hint, even where it starts like one.
+  app.last_query = "x";
+  app.results = {manga_row("aaa", "Alpha")};
+  click_text(U"1 results", 29);
+  CHECK_FALSE(app.feed.has_value());
+
+  click_text(U"/ search", 0);
+  CHECK(app.prompt_open);
+  app.tick_count += 10;
+  click_text(U"L library", 0);  // the prompt has the keys.
+  CHECK(app.prompt_open);
+  CHECK(app.prompt.empty());
+  CHECK(app.view == MgView::Search);
 }
 
 TEST_CASE("Ctrl-C quits from the list, the search prompt and the connect overlay") {

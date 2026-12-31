@@ -3439,18 +3439,45 @@ void on_key(App& app, const KeyEvent& k) {
 // decoder drops it.
 // ===========================================================================
 
-// A left press on a hint naming Esc is Esc too: the way back for terminals
-// that keep the right button for a menu of their own. Asked of the frame
-// itself, so the bottom bar and every dialog answer alike. The search bar
-// shows typed text where the hints go, so it has none.
-bool click_on_esc_hint(const App& app, const MouseEvent& m) {
-  if (app.bar == BarMode::Search) return false;
-  const bool dialog = app.connect.has_value() || app.discover_filters.visible ||
-                      app.download_picker.open;
-  if (!dialog && m.y != static_cast<int>(app.win.rows) - 1) return false;
+bool dialog_open(const App& app) {
+  return app.connect.has_value() || app.discover_filters.visible || app.download_picker.open;
+}
+
+// The key a left click at (x, y) presses: the one named by the hint drawn
+// there, in the bottom bar or in an open dialog. Quitting and deleting take
+// the keyboard, and so does text being typed.
+std::optional<KeyEvent> clicked_hint(const App& app, int x, int y) {
+  if (app.bar == BarMode::Search) return std::nullopt;
+  const bool bottom = y == static_cast<int>(app.win.rows) - 1;
+  const bool dialog = dialog_open(app);
+  if (!bottom && !dialog) return std::nullopt;
   CellBuffer frame;
   draw(app, frame);
-  return esc_hint_at(frame, m.x, m.y);
+  const std::optional<KeyEvent> k = key_named(hint_key_at(frame, x, y));
+  if (!k.has_value() || k->special == KeyEvent::Special::Escape) return k;
+  // A dialog takes only its own hints: not the screen's behind it, and not
+  // its heading, which may carry a title.
+  if (dialog && (frame.at(x, y).bg != theme::elevated || frame.at(x, y).fg == theme::hot)) {
+    return std::nullopt;
+  }
+  if (k->special != KeyEvent::Special::None) return k;
+  if (app.bar == BarMode::Score || (app.view == View::Settings && app.settings.editing())) {
+    return std::nullopt;
+  }
+  if (std::u32string_view(U"qXyY").find(k->codepoint) != std::u32string_view::npos) {
+    return std::nullopt;
+  }
+  return k;
+}
+
+// One row of the frame, to tell whether a key changed what it says.
+std::u32string row_text(const App& app, int y) {
+  CellBuffer frame;
+  draw(app, frame);
+  std::u32string text;
+  if (y < 0 || y >= frame.height()) return text;
+  for (int x = 0; x < frame.width(); ++x) text.push_back(frame.at(x, y).glyph);
+  return text;
 }
 
 void on_mouse(App& app, const MouseEvent& m) {
@@ -3468,23 +3495,41 @@ void on_mouse(App& app, const MouseEvent& m) {
                        std::to_string(m.x) + "," + std::to_string(m.y);
   debug_log("ui mouse: " + app.last_key_debug);
 
-  // Ahead of the gates below: Esc is what every one of them answers to.
-  if (!wheel && (right || click_on_esc_hint(app, m))) {
+  // Ahead of the gates below: Esc is what every one of them answers to, and
+  // the other hints are read off the frame, which shows only what applies.
+  if (right) {
     app.last_click_tick = 0;
     KeyEvent k;
     k.special = KeyEvent::Special::Escape;
     on_key(app, k);
     return;
   }
+  if (!wheel) {
+    const std::optional<KeyEvent> hint = clicked_hint(app, m.x, m.y);
+    const bool tail = app.hint_click_tick != 0 &&
+                      app.tick_count + 1 - app.hint_click_tick <= kDoubleClickTicks &&
+                      m.x == app.last_click_x && m.y == app.last_click_y;
+    app.hint_click_tick = 0;
+    if (tail && !(hint.has_value() && hint->special == KeyEvent::Special::Escape)) return;
+    if (hint.has_value()) {
+      app.last_click_tick = 0;
+      const std::u32string before = row_text(app, m.y);
+      on_key(app, *hint);
+      if (row_text(app, m.y) != before) {
+        app.hint_click_tick = app.tick_count + 1;
+        app.last_click_x = m.x;
+        app.last_click_y = m.y;
+      }
+      return;
+    }
+  }
 
-  // Gate order mirrors on_key. The connect modal swallows everything (esc/c
-  // are its only controls); an armed delete-confirm reads a click as the
+  // Gate order mirrors on_key. A dialog swallows everything but its
+  // hints; an armed delete-confirm reads a click as the
   // "anything else cancels" arm (DESIGN §6.5); the armed search bar owns
   // input (P32 ledger: mouse inert while `/` is live); the degraded frame
   // (04 §8) renders no content to hit.
-  if (app.connect.has_value()) return;
-  if (app.discover_filters.visible) return;  // P38: same swallow-everything tier as connect.
-  if (app.download_picker.open) return;      // the picker: the same tier.
+  if (dialog_open(app)) return;
   if (app.confirm_delete.has_value()) {
     app.confirm_delete = std::nullopt;
     return;
@@ -3552,7 +3597,7 @@ void on_mouse(App& app, const MouseEvent& m) {
     }
     return;
   }
-  if (m.y >= static_cast<int>(app.win.rows) - 1) return;  // bottom bar: only Esc, above.
+  if (m.y >= static_cast<int>(app.win.rows) - 1) return;  // bottom bar: its hints, above.
 
   if (app.view == View::Settings) {
     if (app.settings.editing()) return;  // the edit buffer owns input.
